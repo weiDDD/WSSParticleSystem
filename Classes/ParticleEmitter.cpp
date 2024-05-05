@@ -4,30 +4,11 @@
 
 using namespace pp;
 
-int ParticleEmitter::updatePriority = 200;
 int ParticleEmitter::fireProId = 1;
 
 bool ParticleEmitter::isUseDrawNode = false;
 bool ParticleEmitter::isUiEditorModel = false;
 
-static long getNowTime(){
-	struct timeval now;
-	gettimeofday(&now,NULL);
-	return now.tv_usec;
-}
-
-static float logTimeValue = 3;
-static float logTimeCount = logTimeValue;
-static float debugTime1 = 0;
-static float debugTime2 = 0;
-static float debugTime3 = 0;
-static float debugTime4 = 0;
-static float debugTime5 = 0;
-static float debugTime6 = 0;
-
-static float debugTime7 = 0;
-static float debugTime8 = 0;
-static float debugTime9 = 0;
 
 void childrenPar::setTotalParticles(int tp, Node* father,std::string emitterFileName) {
 	if (_renderer) {
@@ -40,9 +21,9 @@ void childrenPar::setTotalParticles(int tp, Node* father,std::string emitterFile
 			for (int i = size; i < tp; i++) {
 				emitterPar* ePar = new emitterPar();
 				ePar->par = ParticleEmitter::create();
-				if (emitterFileName != "") {
+				/*if (emitterFileName != "") {
 					ePar->par->readJsonData(FileCenter::getInstance()->readJsonData(ParticleEmitter::sourcePath + emitterFileName));
-				}
+				}*/
 				ePar->par->setIsChildEmitter(true);
 				ePar->par->unscheduleUpdate();
 				//ePar->par->setVisible(false);
@@ -69,6 +50,17 @@ void childrenPar::setTotalParticles(int tp, Node* father,std::string emitterFile
 				itor++;
 			}
 
+		}
+
+		auto itor = _emitter.begin() ;
+		while (itor != _emitter.end()) {
+			auto ePar = (*itor);
+			if (ePar->par) {
+				if (emitterFileName != "") {
+					ePar->par->readJsonData(FileCenter::getInstance()->readJsonData(ParticleEmitter::sourcePath + emitterFileName));
+				}
+			}
+			itor++;
 		}
 	}
 }
@@ -110,7 +102,7 @@ particleProperty* childrenPar::addParticle(Node* father, std::string emitterFile
 				ePar->par->addRender();
 			}
 
-			ePar->par->scheduleUpdate();
+			//ePar->par->scheduleUpdate();
 			ePar->par->setVisible(true);
 			ePar->par->resetSystem();
 			ePar->par->setLocalZOrder(localZorder);
@@ -258,8 +250,12 @@ ParticleEmitter::~ParticleEmitter() {
 	// 当发射器死亡时，将render释放给runningLayer , 
 	//assert(this->runningLayer, "particle Emitter must set runningLayer , runningLayer is null !");
 
-	//this->releaseRender();   // 先清理render
-	//this->clearData();       // 清理数据
+	if (fireProVec) { 
+		printf("------------------------test debug\n");
+	}
+
+	this->releaseRender(true);   // 先清理render
+	this->clearData();       // 清理数据
 
 	//printf("test %s", this->fileName);
 }
@@ -304,16 +300,7 @@ void ParticleEmitter::onEnter() {
 
 	Node::onEnter();
 
-	// update after action in run!
-	/*this->scheduleUpdateWithPriority(ParticleEmitter::updatePriority);
-	ParticleEmitter::updatePriority++;
-	if (ParticleEmitter::updatePriority > 400) {
-		ParticleEmitter::updatePriority = 200;
-	}*/
-
 	this->scheduleUpdate();
-
-	
 
 }
 void ParticleEmitter::onExit() {
@@ -386,6 +373,9 @@ bool ParticleEmitter::init() {
 }
 
 void ParticleEmitter::clearData() {
+
+	if (!fireProVec) { return; } // 没有可能说明已经清理过了
+
 	// clear
 	{
 		// firePro 写入缓存
@@ -412,8 +402,6 @@ void ParticleEmitter::clearData() {
 			ParticleEmitter::fireProCacheSize++;
 
 		}
-
-		
 
 		fireProVec = nullptr;
 
@@ -618,6 +606,9 @@ void ParticleEmitter::addRender(bool isCreateNew /*= false*/) {
 					// 从缓存里面取 ParticleRenderer
 					if (!isCreateNew && ParticleRenderer::cacheSize > 0) {
 						cPar->second->_renderer = ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) ;
+
+						//printf("%d-%d;", ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) , cPar->second->_renderer);
+
 						ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) = nullptr;
 						--ParticleRenderer::cacheSize;
 					}
@@ -656,9 +647,12 @@ void ParticleEmitter::addRender(bool isCreateNew /*= false*/) {
 	}
 }
 
-void ParticleEmitter::releaseRender() {
+void ParticleEmitter::releaseRender(bool isFouceDelete /* = false*/) {
 	bool isGetWorldPos = false;
 	//this->worldPos = this->convertToWorldSpace(Vec2::ZERO);
+
+	if (!fireProVec) { return; } // 没有可能说明已经清理过了
+
 	auto itor = fireProVec->begin();
 	while (itor != fireProVec->end()) {
 		auto firePro = (*itor);
@@ -714,15 +708,21 @@ void ParticleEmitter::releaseRender() {
 			if (cPar != childrenParMap.end()) {
 				for (int i = 0; i < cPar->second->_emitter.size(); ++i) {
 					auto ePar = cPar->second->_emitter[i]->par;
-					ePar->retain();
-					ePar->removeFromParent();
-					this->runningLayer->addChild(ePar);
-					//Vec2 parentPos = this->convertToWorldSpace(Vec2::ZERO);
-					ePar->setPosition(this->worldPos.x - this->runningLayer->getPositionX(), this->worldPos.y - this->runningLayer->getPositionY());
-					ePar->release();
-					ePar->scheduleUpdateWithPriority(1); //int(CCRANDOM_0_1() * 200));
-					// 放完自死
-					ePar->setIsAutoRemoveOnFinish(true);
+					
+					if (isFouceDelete) {
+						ePar->removeFromParent();
+					}
+					else {
+						ePar->retain();
+						ePar->removeFromParent();
+						this->runningLayer->addChild(ePar);
+						//Vec2 parentPos = this->convertToWorldSpace(Vec2::ZERO);
+						ePar->setPosition(this->worldPos.x - this->runningLayer->getPositionX(), this->worldPos.y - this->runningLayer->getPositionY());
+						ePar->release();
+						ePar->scheduleUpdateWithPriority(1); //int(CCRANDOM_0_1() * 200));
+						// 放完自死
+						ePar->setIsAutoRemoveOnFinish(true);
+					}
 				}
 				cPar->second->_emitter.clear();
 			}
@@ -892,22 +892,8 @@ void ParticleEmitter::update(float dt) {
 
 
 	for (int i = 0; i < fireProVec->size(); ++i) {
-		//float testTime = getNowTime();
 		UpdateHelper::instance->updateFirePro(this, *(*fireProVec)[i], *this->getChildrenParById((*fireProVec)[i]->_id), dt);
 		
-		// for test
-		//fireProVec[i]->_elapsed += dt;
-		//if (!fireProVec[i]->_isLoop && fireProVec[i]->_elapsed > fireProVec[i]->_duration)
-		//{
-		//	//this->stopSystem();
-		//	fireProVec[i]->_isActive = false;
-		//}
-		//if (fireProVec[i]->_isLoop && fireProVec[i]->_elapsed > fireProVec[i]->_duration) {
-		//	fireProVec[i]->_elapsed -= fireProVec[i]->_duration;
-		//}
-
-		//float testTime2 = getNowTime();
-		//CCLOG("-=-=-=-=-=-=- debug time:%f", (testTime2 - testTime));
 		if ((*fireProVec)[i]->_isActive == true) {
 			isAllFireProNotActive = false;
 		}
@@ -962,7 +948,7 @@ void ParticleEmitter::resetSystem() {
 		}
 	}
 
-	this->scheduleUpdate();
+	//this->scheduleUpdate();
 
 	//firePro._elapsed = 0;
 	//_renderer->stopAllParticles();
@@ -2271,9 +2257,9 @@ void ParticleEmitter::readJsonDataFromFile(std::string filename) {
 					if ((*fireProItor)->_parType == parType::render) {
 					}
 					else if ((*fireProItor)->_parType == parType::emitter) {
-						if (fileName != "") {
+						/*if (fileName != "") {
 							(*fireProItor)->_emitterFileName = fileName;
-						}
+						}*/
 					}
 					childrenParMap.insert(std::make_pair((*fireProItor)->_id, cPar));
 				}

@@ -312,7 +312,6 @@ namespace PRender {
 	class ParticleRenderer :public Node, public TextureProtocol
 	{
 	public:
-		static int updatePriority;
 
 		// 搞一个静态的存储器
 		static int cacheSize;
@@ -344,6 +343,7 @@ namespace PRender {
 		static ParticleRenderer* create();
 		virtual void onEnter();
 		virtual void onExit();
+		virtual void cleanup();
 		virtual void update(float dt);
 		virtual bool init();
 

@@ -682,7 +682,6 @@ class ParticleEmitter : public Node
 	public:
 
 	public:
-		static int updatePriority;
 		static bool isUiEditorModel;     // 是否是在UI编辑模式下，非UI编辑模式为正式使用模式
 
 		ParticleEmitter();
@@ -764,7 +763,7 @@ class ParticleEmitter : public Node
 		void clearData();
 
 		void addRender(bool isCreateNew = false);
-		void releaseRender();   // 自由就不管，相对就加到runlayer上自己死亡
+		void releaseRender(bool isFouceDelete = false);   // 自由就不管，相对就加到runlayer上自己死亡
 		void clearRender();     // 强行删掉
 
 		void refreshZorder();

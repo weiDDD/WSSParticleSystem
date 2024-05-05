@@ -11,12 +11,6 @@ static float cosAngleCache[361];
 //#define mSin(x) sinf(x / 180 * P_PI)
 //#define mCos(x) cosf(x / 180 * P_PI)
 
-static long getNowTime() {
-	struct timeval now;
-	gettimeofday(&now, NULL);
-	return now.tv_usec;
-}
-
 UpdateHelper* UpdateHelper::instance = UpdateHelper::getInstance();
 
 #define mSin(x) UpdateHelper::getSinCacheValue(x)

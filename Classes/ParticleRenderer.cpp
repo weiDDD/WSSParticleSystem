@@ -14,16 +14,8 @@ using namespace pp;
 // 渲染是否由本类来渲染，TRUE 就是本类来渲染, false交给cocos
 static bool render_by_this_class = true;
 
-int ParticleRenderer::updatePriority = 0;
-
 static size_t vec2xOffset = offsetof(Vec2 , x);
 static size_t vec2yOffset = offsetof(Vec2, y);
-
-static long getNowTime() {
-	struct timeval now;
-	gettimeofday(&now, NULL);
-	return now.tv_usec;
-}
 
 void particleVarietyValue::refreshPointer() {
 	/*if (curveKB.size() > 0) {
@@ -190,6 +182,7 @@ ParticleRenderer::ParticleRenderer()
 , _opacityModifyRGB(false)
 , _quads(nullptr)
 , _indices(nullptr)
+, _particleIdxList(nullptr)
 , _VAOname(0)
 , _totalParticles(0)
 , _allocatedParticles(0)
@@ -240,13 +233,6 @@ ParticleRenderer* ParticleRenderer::create() {
 void ParticleRenderer::onEnter() {
 	Node::onEnter();
 	
-	/*this->scheduleUpdateWithPriority(ParticleRenderer::updatePriority);
-	ParticleRenderer::updatePriority++;
-	if (ParticleRenderer::updatePriority > 200) {
-		ParticleRenderer::updatePriority = 0;
-	}*/
-	
-
 	//this->setSecondTex("dog.png");
 
 	//this->setShaderFile("gray.vsh", "gray.fsh");
@@ -268,6 +254,23 @@ void ParticleRenderer::onExit() {
 	Node::onExit();
 
 }
+
+void ParticleRenderer::cleanup() {
+	Node::cleanup();
+
+	// 不放update, 避免切场景时不会执行下面的代码
+	if (_isAutoRemoveOnFinish) {
+		if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
+			this->release();
+		}
+		else {
+			this->clearData();
+			ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize) = this;
+			++ParticleRenderer::cacheSize;
+		}
+	}
+}
+
 
 bool ParticleRenderer::init() {
 	this->retain();
@@ -364,14 +367,14 @@ bool ParticleRenderer::updateOneParticle(particleProperty& p, float dt , bool is
 			this->setScaleY(1);
 
 			this->removeFromParent();
-			if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
+			/*if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
 				this->release();
 			}
 			else {
 				this->clearData();
 				ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize) = this;
 				++ParticleRenderer::cacheSize;
-			}
+			}*/
 
 			return false;
 		}
@@ -426,11 +429,7 @@ void ParticleRenderer::updateParticle(float dt , bool isUpdateRender/* = true*/)
 }
 
 void ParticleRenderer::update(float dt) {
-	//float time1 = getNowTime();
 	this->updateParticle(dt , true );
-	//float time2 = getNowTime();
-
-	//CCLOG("draw render time:%f",time2 - time1);
 }
 
 particleProperty* ParticleRenderer::getNewParticlePtr() {
@@ -449,6 +448,8 @@ bool ParticleRenderer::initWithTotalParticles(int totalParticleNum) {
 
 	// 分配内存
 	CC_SAFE_FREE(_particles);
+	CC_SAFE_FREE(_particleIdxList);
+
 	_particles = (particleProperty*)calloc(_totalParticles, sizeof(particleProperty));
 	_particleIdxList = (int*)calloc(_totalParticles, sizeof(int));
 	for (int i = 0; i < _totalParticles; i++) {
@@ -1106,6 +1107,10 @@ void ParticleRenderer::setTotalParticles(int tp) {
 
 		// 分配内存
 		CC_SAFE_FREE(_particles);
+		CC_SAFE_FREE(_particleIdxList);
+
+		int size = sizeof(particleProperty);
+
 		_particles = (particleProperty*)calloc(_totalParticles, sizeof(particleProperty));
 		_particleIdxList = (int*)calloc(_totalParticles, sizeof(int));
 		for (int i = 0; i < _totalParticles; i++) {
