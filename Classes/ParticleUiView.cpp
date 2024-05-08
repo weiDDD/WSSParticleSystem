@@ -4865,8 +4865,17 @@ bool ParticleUiView::onTouchBegan(cocos2d::CCTouch* pTouch, cocos2d::CCEvent* pE
 			if (nowEditingSignalPar) {
 				nowEditingSignalPar->resetData();
 			}
+
 			singlePar->resetSystem();
 			singlePar->setPosition(location);
+
+
+			/*singlePar->stopSystem();
+			singlePar->clearData();
+			singlePar->readJsonDataFromFile(singlePar->fileName);
+			singlePar->setPosition(location);
+			nowEditingSignalPar = singlePar->getFirstFirePro();
+			singlePar->resetSystem();*/
 		}
 	}
 

@@ -173,6 +173,42 @@ int ParticleRenderer::maxCacheSize = 1000;
 int ParticleRenderer::cacheSize = 0;
 std::vector<ParticleRenderer*> ParticleRenderer::renderCache(maxCacheSize, nullptr);
 
+ParticleRenderer* ParticleRenderer::popRenderFromCache(int totalParticles) {
+	// 最好找到等于的
+	for (int i = 0; i < ParticleRenderer::cacheSize; i++) {
+		auto render = ParticleRenderer::renderCache[i];
+		if (render->getAllocatedParticles() == totalParticles) {
+			ParticleRenderer::renderCache[i] = ParticleRenderer::renderCache[ParticleRenderer::cacheSize - 1];
+			ParticleRenderer::renderCache[ParticleRenderer::cacheSize - 1] = nullptr;
+			--ParticleRenderer::cacheSize;
+			return render;
+		}
+	}
+	// 不行再找大于的(最小的)
+	int minNum = 10000000;
+	int minIdx = -1;
+	for (int i = 0; i < ParticleRenderer::cacheSize; i++) {
+		auto render = ParticleRenderer::renderCache[i];
+		if (render->getAllocatedParticles() > totalParticles && render->getAllocatedParticles() < minNum) {
+			minNum = render->getAllocatedParticles();
+			minIdx = i;
+			//return render;
+		}
+	}
+
+	if (minIdx >= 0) {
+		auto render = ParticleRenderer::renderCache[minIdx];
+		ParticleRenderer::renderCache[minIdx] = ParticleRenderer::renderCache[ParticleRenderer::cacheSize - 1];
+		ParticleRenderer::renderCache[ParticleRenderer::cacheSize - 1] = nullptr;
+		--ParticleRenderer::cacheSize;
+		return render;
+	}
+
+	auto render = ParticleRenderer::renderCache[ParticleRenderer::cacheSize - 1];
+	ParticleRenderer::renderCache[ParticleRenderer::cacheSize - 1] = nullptr;
+	--ParticleRenderer::cacheSize;
+	return render;
+}
 
 ParticleRenderer::ParticleRenderer() 
 : _blendFunc(BlendFunc::ALPHA_PREMULTIPLIED)
@@ -257,13 +293,14 @@ void ParticleRenderer::onExit() {
 
 void ParticleRenderer::cleanup() {
 	Node::cleanup();
-
 	// 不放update, 避免切场景时不会执行下面的代码
 	if (_isAutoRemoveOnFinish) {
+
 		if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
 			this->release();
 		}
 		else {
+			
 			this->clearData();
 			ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize) = this;
 			++ParticleRenderer::cacheSize;
@@ -359,25 +396,16 @@ bool ParticleRenderer::updateOneParticle(particleProperty& p, float dt , bool is
 		--_particleCount;
 
 		// 如果粒子数等于0了
-		if (_particleCount == 0 && _isAutoRemoveOnFinish)
-		{
-			//this->unscheduleUpdate();
-			//
-			this->setScaleX(1);
-			this->setScaleY(1);
+		//if (_particleCount == 0 && _isAutoRemoveOnFinish)
+		//{
+		//	//this->unscheduleUpdate();
+		//	//
+		//	this->setScaleX(1);
+		//	this->setScaleY(1);
 
-			this->removeFromParent();
-			/*if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
-				this->release();
-			}
-			else {
-				this->clearData();
-				ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize) = this;
-				++ParticleRenderer::cacheSize;
-			}*/
-
-			return false;
-		}
+		//	this->removeFromParent();
+		//	return false;
+		//}
 	}
 	return true;
 }
@@ -426,6 +454,15 @@ void ParticleRenderer::updateParticle(float dt , bool isUpdateRender/* = true*/)
 		}
 	}
 
+	if (_particleCount == 0 && _isAutoRemoveOnFinish)
+	{
+		//this->unscheduleUpdate();
+		//
+		this->setScaleX(1);
+		this->setScaleY(1);
+
+		this->removeFromParent();
+	}
 }
 
 void ParticleRenderer::update(float dt) {

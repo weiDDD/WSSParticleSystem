@@ -7,7 +7,12 @@ using namespace pp;
 int ParticleEmitter::fireProId = 1;
 
 bool ParticleEmitter::isUseDrawNode = false;
+
+#ifdef _UI_EDITOR
+bool ParticleEmitter::isUiEditorModel = true;
+#else
 bool ParticleEmitter::isUiEditorModel = false;
+#endif
 
 
 void childrenPar::setTotalParticles(int tp, Node* father,std::string emitterFileName) {
@@ -57,7 +62,7 @@ void childrenPar::setTotalParticles(int tp, Node* father,std::string emitterFile
 			auto ePar = (*itor);
 			if (ePar->par) {
 				if (emitterFileName != "") {
-					ePar->par->readJsonData(FileCenter::getInstance()->readJsonData(ParticleEmitter::sourcePath + emitterFileName));
+					ePar->par->readJsonDataFromFile(ParticleEmitter::sourcePath + emitterFileName);
 				}
 			}
 			itor++;
@@ -250,9 +255,9 @@ ParticleEmitter::~ParticleEmitter() {
 	// 当发射器死亡时，将render释放给runningLayer , 
 	//assert(this->runningLayer, "particle Emitter must set runningLayer , runningLayer is null !");
 
-	if (fireProVec) { 
+	/*if (fireProVec) { 
 		printf("------------------------test debug\n");
-	}
+	}*/
 
 	this->releaseRender(true);   // 先清理render
 	this->clearData();       // 清理数据
@@ -605,12 +610,12 @@ void ParticleEmitter::addRender(bool isCreateNew /*= false*/) {
 					//printf("cacheSize:%d\n", ParticleRenderer::cacheSize);
 					// 从缓存里面取 ParticleRenderer
 					if (!isCreateNew && ParticleRenderer::cacheSize > 0) {
-						cPar->second->_renderer = ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) ;
-
-						//printf("%d-%d;", ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) , cPar->second->_renderer);
-
+						/*cPar->second->_renderer = ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) ;
 						ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) = nullptr;
-						--ParticleRenderer::cacheSize;
+						--ParticleRenderer::cacheSize;*/
+
+						cPar->second->_renderer = ParticleRenderer::popRenderFromCache(firePro->_maxParticleNum);
+
 					}
 					// 新创建 ParticleRenderer
 					if (!cPar->second->_renderer){
@@ -677,10 +682,11 @@ void ParticleEmitter::releaseRender(bool isFouceDelete /* = false*/) {
 								render->removeFromParent();
 								this->runningLayer->addChild(render);
 
-								render->scheduleUpdateWithPriority(1);
+								//render->scheduleUpdateWithPriority(1);
+								render->scheduleUpdate();
 								
 								render->setCacheTransform();
-
+								
 								// 放完自死
 								render->setIsAutoRemoveOnFinish(true);
 								render->_emitter = nullptr;
@@ -802,6 +808,7 @@ void ParticleEmitter::update(float dt) {
 			}
 
 			//Vec2 emitterPos = this->convertToWorldSpace(Vec2::ZERO);
+			// 发射子粒子的处理
 			int parIndex = 0;
 			while (parIndex < cPar->_particleCount) {
 				auto emitterPar = cPar->_emitter[parIndex];
@@ -856,13 +863,13 @@ void ParticleEmitter::update(float dt) {
 
 						emitterPar->par->setPosition(newPos);
 					}
-					emitterPar->par->releaseRender();
 					
-					//emitterPar->par->resetSystem();
+					emitterPar->par->releaseRender();
 					emitterPar->par->stopSystem();
 
 					if (!ParticleEmitter::isUiEditorModel) {
 						emitterPar->par->clearData();
+					
 					}
 
 					auto tem = cPar->_emitter[parIndex];
@@ -948,7 +955,7 @@ void ParticleEmitter::resetSystem() {
 		}
 	}
 
-	//this->scheduleUpdate();
+	this->scheduleUpdate();
 
 	//firePro._elapsed = 0;
 	//_renderer->stopAllParticles();

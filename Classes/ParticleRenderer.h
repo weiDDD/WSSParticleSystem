@@ -317,6 +317,7 @@ namespace PRender {
 		static int cacheSize;
 		static int maxCacheSize;
 		static std::vector<ParticleRenderer*> renderCache;
+		static ParticleRenderer* popRenderFromCache(int totalParticles);
 		
 		// int 类型数组，包括开始指针，和数组大小
 		struct intVec {
