@@ -955,6 +955,7 @@ void ParticleEmitter::resetSystem() {
 		}
 	}
 
+	this->unscheduleUpdate();
 	this->scheduleUpdate();
 
 	//firePro._elapsed = 0;
