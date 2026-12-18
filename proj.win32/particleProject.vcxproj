@@ -113,10 +113,7 @@ xcopy /Y /Q "$(EngineRoot)external\lua\luajit\prebuilt\win32\*.*" "$(OutDir)"
 </Command>
     </PreLinkEvent>
     <PreBuildEvent>
-      <Command>if not exist "$(LocalDebuggerWorkingDirectory)" mkdir "$(LocalDebuggerWorkingDirectory)"
-cd "$(LocalDebuggerWorkingDirectory)"
-xcopy "$(ProjectDir)..\Resources" "$(OutDir)..\..\runtime\win32\Debug\" /S /E /H /C /Y
-</Command>
+      <Command>call "$(ProjectDir)SeedResources.cmd" "$(ProjectDir)..\Resources" "$(ProjectDir)..\runtime\win32\$(Configuration)"</Command>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -124,7 +121,7 @@ xcopy "$(ProjectDir)..\Resources" "$(OutDir)..\..\runtime\win32\Debug\" /S /E /H
       <Optimization>MaxSpeed</Optimization>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <AdditionalIncludeDirectories>$(EngineRoot)cocos\audio\include;$(EngineRoot)external;$(EngineRoot)external\chipmunk\include\chipmunk;$(EngineRoot)extensions;..\Classes;..;%(AdditionalIncludeDirectories);$(_COCOS_HEADER_WIN32_BEGIN);$(_COCOS_HEADER_WIN32_END);$(EngineRoot)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USE_MATH_DEFINES;GL_GLEXT_PROTOTYPES;CC_ENABLE_CHIPMUNK_INTEGRATION=1;_CRT_SECURE_NO_WARNINGS;_SCL_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USE_MATH_DEFINES;GL_GLEXT_PROTOTYPES;CC_ENABLE_CHIPMUNK_INTEGRATION=1;_UI_EDITOR;_CRT_SECURE_NO_WARNINGS;_SCL_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <PrecompiledHeader>
@@ -150,12 +147,10 @@ xcopy "$(ProjectDir)..\Resources" "$(OutDir)..\..\runtime\win32\Debug\" /S /E /H
     <PreLinkEvent>
       <Command>if not exist "$(OutDir)" mkdir "$(OutDir)"
 xcopy /Y /Q "$(EngineRoot)external\websockets\prebuilt\win32\*.*" "$(OutDir)"
-xcopy "$(ProjectDir)..\Resources" "$(OutDir)" /D /E /I /F /Y</Command>
+xcopy /Y /Q "$(EngineRoot)external\lua\luajit\prebuilt\win32\lua51.dll" "$(OutDir)"</Command>
     </PreLinkEvent>
     <PreBuildEvent>
-      <Command>if not exist "$(LocalDebuggerWorkingDirectory)" mkdir "$(LocalDebuggerWorkingDirectory)"
-cd "$(LocalDebuggerWorkingDirectory)"
-xcopy "$(ProjectDir)..\Resources" "$(OutDir)..\..\runtime\win32\Release\" /S /E /H /C /Y</Command>
+      <Command>call "$(ProjectDir)SeedResources.cmd" "$(ProjectDir)..\Resources" "$(ProjectDir)..\runtime\win32\$(Configuration)"</Command>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -166,6 +161,9 @@ xcopy "$(ProjectDir)..\Resources" "$(OutDir)..\..\runtime\win32\Release\" /S /E 
     <ClCompile Include="..\Classes\ParticleEmitter.cpp" />
     <ClCompile Include="..\Classes\ParticleRenderer.cpp" />
     <ClCompile Include="..\Classes\ParticleUiView.cpp" />
+    <ClCompile Include="..\Classes\ParticleCurves.cpp" />
+    <ClCompile Include="..\Classes\ParticleProperties.cpp" />
+    <ClCompile Include="..\Classes\ParticleDocuments.cpp" />
     <ClCompile Include="..\Classes\shaderSprite.cpp" />
     <ClCompile Include="..\Classes\UpdateHelper.cpp" />
     <ClCompile Include="main.cpp" />
@@ -187,6 +185,11 @@ xcopy "$(ProjectDir)..\Resources" "$(OutDir)..\..\runtime\win32\Release\" /S /E 
     <ClInclude Include="..\Classes\mjson\writer.h" />
     <ClInclude Include="..\Classes\ParticleEmitter.h" />
     <ClInclude Include="..\Classes\ParticleRenderer.h" />
+    <ClInclude Include="..\Classes\EditorHistory.h" />
+    <ClInclude Include="..\Classes\ParticleInstances.inl" />
+    <ClInclude Include="..\Classes\ParticleEffects.h" />
+    <ClInclude Include="..\Classes\ParticleSimulation.inl" />
+    <ClInclude Include="..\Classes\ParticleTools.inl" />
     <ClInclude Include="..\Classes\ParticleUiView.h" />
     <ClInclude Include="..\Classes\shaderSprite.h" />
     <ClInclude Include="..\Classes\UpdateHelper.h" />

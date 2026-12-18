@@ -1,0 +1,102 @@
+{
+  "zzRig_01_dash.par": {
+    "title": "矢量冲刺",
+    "note": "沿实际冲刺方向展开，只在起步时触发。",
+    "tick": 6
+  },
+  "zzRig_02_fold.par": {
+    "title": "收拢锁扣",
+    "note": "机体收拢，青色锁扣向内闭合。",
+    "tick": 6
+  },
+  "zzRig_03_unfold.par": {
+    "title": "展开锁扣",
+    "note": "解除收拢，支架向外打开。",
+    "tick": 6
+  },
+  "zzRig_04_boost.par": {
+    "title": "超载点火",
+    "note": "超载启动瞬间的能量环。",
+    "tick": 9
+  },
+  "zzRig_05_hull.par": {
+    "title": "核心受损",
+    "note": "玩家实际扣血时的短促红色警示。",
+    "tick": 3
+  },
+  "zzRig_06_block.par": {
+    "title": "挡板格挡",
+    "note": "跟随真实拦截点，沿挡板切线展开。",
+    "tick": 3
+  },
+  "zzRig_07_shatter.par": {
+    "title": "挡板碎裂",
+    "note": "在挡板脱落前触发，角度与挡板一致。",
+    "tick": 6
+  },
+  "zzRig_08_detach.par": {
+    "title": "部件断裂",
+    "note": "敌方可破坏零件在受击位置断开。",
+    "tick": 6
+  },
+  "zzRig_09_beacon.par": {
+    "title": "零件信标",
+    "note": "标识实际掉落零件，跟随图标上下浮动。",
+    "tick": 15
+  },
+  "zzRig_10_pull.par": {
+    "title": "回收磁流",
+    "note": "零件被吸向玩家时产生反向金色拖尾。",
+    "tick": 30
+  },
+  "zzRig_11_repair.par": {
+    "title": "装甲修复",
+    "note": "库存满且装甲实际恢复时触发。",
+    "tick": 9
+  },
+  "zzRig_12_rank.par": {
+    "title": "升阶徽记",
+    "note": "舰体升阶时出现向上的金色脉冲。",
+    "tick": 9
+  },
+  "zzRig_13_warning.par": {
+    "title": "空袭锁区",
+    "note": "红色断弧显示危险范围，保留原有倒计时圈。",
+    "tick": 15
+  },
+  "zzRig_14_impact.par": {
+    "title": "赤潮轰击",
+    "note": "在空袭结算位置爆发，按实际半径缩放。",
+    "tick": 6
+  },
+  "zzRig_15_pod.par": {
+    "title": "卫星舱殉爆",
+    "note": "母舰的卫星舱被击毁时喷射碎片。",
+    "tick": 9
+  },
+  "zzRig_16_pierce.par": {
+    "title": "光矛穿透",
+    "note": "三联光矛命中，沿弹道贯穿。",
+    "tick": 3
+  },
+  "zzRig_17_cross.par": {
+    "title": "双螺旋交击",
+    "note": "星门双螺旋命中时两道弧光交叠。",
+    "tick": 6
+  },
+  "zzRig_18_helix.par": {
+    "title": "双螺旋弹芯",
+    "note": "跟随单颗螺旋弹的实时位置和朝向。",
+    "tick": 15
+  },
+  "zzRig_19_hunter.par": {
+    "title": "追猎弹翼",
+    "note": "仅在追猎蜂群进入制导阶段后跟随弹头。",
+    "tick": 15
+  },
+  "zzRig_20_podguard.par": {
+    "title": "母舰防御环",
+    "note": "卫星舱尚在时环绕母舰，全部卫星舱摧毁后消失。",
+    "tick": 30
+  }
+}

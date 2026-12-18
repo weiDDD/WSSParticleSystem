@@ -1,10 +1,14 @@
 WSSParticleSystem   
+
+[F2 粒子工具、八个扩展示例、接入与性能验收](PARTICLE_GUIDE.md)
 一个基于cocos2dx开发的粒子系统   
    
 •是什么:  
       1.一套 源自cocos2dx 服务cocos2dx 的粒子系统代码.(比cocos2dx自带粒子系统功能更强大)    
       2.一款 粒子特效编辑器.  
       
+[查看编辑器快捷键、资源保护、GPU 路径和回归测试](OPTIMIZATION.md)
+
 •怎么玩:  
       1.源码  位于 Classes 文件夹下.  
       2.编辑器程序  位于 runtime/win32/debug下.   
@@ -15,7 +19,7 @@ WSSParticleSystem
       
 •应用到自己项目:   
       1.添加源码到自己的工程中编译:   
-          将Classes中的FileCenter ; lua_particle_system_auto ; ParticleEmitter ; ParticleRenderer ; UpdateHelper 的h,cpp文件拷到自己的工程中。   & mjson文件夹下的所有文件拷到工程中(这个是我这个版本额json库，避免与不同版本cocos冲突) ，编译。
+          保留 Classes/ParticleEffects.h、Classes/ParticleSimulation.inl 和 Classes/ParticleInstances.inl 并将 Classes 中的 FileCenter ; lua_particle_system_auto ; ParticleEmitter ; ParticleRenderer ; UpdateHelper 的h,cpp文件拷到自己的工程中。   & mjson文件夹下的所有文件拷到工程中(这个是我这个版本额json库，避免与不同版本cocos冲突) ，编译。
          
       2.注册C++到lua:(如果是lua工程)   
           在合适的地方(一般是工程开始的地方，如 appDelegate 文件的 applicationDidFinishLaunching 函数中)，调用 lua_particle_system_auto.cpp 中的register_all_particle_system 函数将C++绑定到lua.   

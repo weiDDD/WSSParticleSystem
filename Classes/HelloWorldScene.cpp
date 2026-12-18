@@ -171,6 +171,9 @@ void HelloWorld::callTest2() {
 }
 
 void HelloWorld::update(float dt){
+#ifdef WSS_EDITOR_BENCH
+#include "../tests/editor_bench.inl"
+#endif
 
 	//////Á£×ÓÐ§¹û²âÊÔ
 	

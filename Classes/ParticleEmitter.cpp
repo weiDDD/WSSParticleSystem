@@ -1,4 +1,5 @@
 ﻿#include "ParticleEmitter.h"
+#include <chrono>
 #include "UpdateHelper.h"
 #include "FileCenter.h"
 
@@ -15,108 +16,58 @@ bool ParticleEmitter::isUiEditorModel = false;
 #endif
 
 
-void childrenPar::setTotalParticles(int tp, Node* father,std::string emitterFileName) {
-	if (_renderer) {
-		_renderer->setTotalParticles(tp);
-	}
-	else {
-		_totalParticles = tp;
-		int size = _emitter.size();
-		if (tp > size) {
-			for (int i = size; i < tp; i++) {
-				emitterPar* ePar = new emitterPar();
-				ePar->par = ParticleEmitter::create();
-				/*if (emitterFileName != "") {
-					ePar->par->readJsonData(FileCenter::getInstance()->readJsonData(ParticleEmitter::sourcePath + emitterFileName));
-				}*/
-				ePar->par->setIsChildEmitter(true);
-				ePar->par->unscheduleUpdate();
-				//ePar->par->setVisible(false);
-				ePar->par->setPosition(-1000,-1000);
-				father->addChild(ePar->par);
-				_emitter.push_back(ePar);
-			}
-		}
-		else if (tp < size) {
-			if (_particleCount > tp) {
-				_particleCount = tp;
-			}
-
-			auto itor = _emitter.begin() + tp;
-			while (itor != _emitter.end()) {
-				auto ePar = (*itor);
-				if (ePar->par) {
-					ePar->par->removeFromParent();
-					ePar->par = nullptr;
-				}
-				delete ePar;
-				itor = _emitter.erase(itor);
-				continue;
-				itor++;
-			}
-
-		}
-
-		auto itor = _emitter.begin() ;
-		while (itor != _emitter.end()) {
-			auto ePar = (*itor);
-			if (ePar->par) {
-				if (emitterFileName != "") {
-					ePar->par->readJsonDataFromFile(ParticleEmitter::sourcePath + emitterFileName);
-				}
-			}
-			itor++;
-		}
-	}
+void childrenPar::setTotalParticles(int count, Node*, std::string) {
+    if (count < 0) return;
+    if (_renderer) {
+        _renderer->setTotalParticles(count);
+        return;
+    }
+    // Allocate child nodes only when emitted. Idle children stay unscheduled.
+    _totalParticles=count;
+    _particleCount=(std::min)(_particleCount,count);
+    while (_emitter.size()>size_t(count)) {
+        auto item=_emitter.back();
+        _emitter.pop_back();
+        item->par->removeFromParent();
+        delete item;
+    }
 }
 
-particleProperty* childrenPar::addParticle(Node* father, std::string emitterFileName , int localZorder) {
-
-	if (_renderer) {
-		if (_renderer->isFull()) {
-			return nullptr;
-		}
-		particleProperty* particle = _renderer->getNewParticlePtr();
-		particle->resetData();
-		//UpdateHelper::getInstance()->initParticlePro(this, firePro, particle);
-		_renderer->addParticleCount();
-		
-
-		return particle;
-
-	}
-	else {
-		if (_particleCount < _totalParticles) {
-			/*emitterPar* ePar = new emitterPar();
-			ePar->par = ParticleEmitter::create();
-			if (emitterFileName != ""){
-				ePar->par->readJsonData(FileCenter::getInstance()->readJsonData("json/"+emitterFileName));
-			}
-			father->addChild(ePar->par);
-			_emitter.push_back(ePar);
-			_particleCount++;
-			return &ePar->pro;*/
-
-			auto ePar = _emitter[_particleCount];
-			/*if (emitterFileName != "") {
-				ePar->par->readJsonData(FileCenter::getInstance()->readJsonData("json/" + emitterFileName));
-			}*/
-
-			// 如果有runningLayer就直接加，没有会自己加
-			if (ePar->par->runningLayer) {
-				ePar->par->addRender();
-			}
-
-			//ePar->par->scheduleUpdate();
-			ePar->par->setVisible(true);
-			ePar->par->resetSystem();
-			ePar->par->setLocalZOrder(localZorder);
-			ePar->pro.resetData();
-			++_particleCount;
-			return &ePar->pro;
-		}
-	}
-	return nullptr;
+particleProperty* childrenPar::addParticle(Node* father, std::string name, int z) {
+    if (_renderer) {
+        auto particle=_renderer->getNewParticlePtr();
+        if (!particle) return nullptr;
+        particle->resetData();
+        _renderer->addParticleCount();
+        return particle;
+    }
+    if (_particleCount>=_totalParticles || name.empty()) return nullptr;
+    if (size_t(_particleCount)==_emitter.size()) {
+        auto child=ParticleEmitter::create();
+        if (!child) return nullptr;
+        child->setIsChildEmitter(true);
+        child->setVisible(false);
+        father->addChild(child);
+        child->unscheduleUpdate();
+        auto item=new emitterPar();
+        item->par=child;
+        _emitter.push_back(item);
+    }
+    auto item=_emitter[_particleCount];
+    auto child=item->par;
+    if (!child->fireProVec || item->source!=name) {
+        child->readJsonDataFromFile(static_cast<ParticleEmitter*>(father)->resourceFolder()+name);
+        if (!child->fireProVec) return nullptr;
+        item->source=name;
+    }
+    if (child->runningLayer) child->addRender();
+    child->setVisible(true);
+    child->resetSystem();
+    if (static_cast<ParticleEmitter*>(father)->monitor) child->unscheduleUpdate();
+    child->setLocalZOrder(z);
+    item->pro.resetData();
+    ++_particleCount;
+    return &item->pro;
 }
 
 void childrenPar::resetData() {
@@ -140,21 +91,12 @@ void childrenPar::resetData() {
 }
 
 void childrenPar::clearData() {
-	if (_renderer) {
-		
-		_renderer->removeFromParent();
-		
-		if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
-			_renderer->release();
-		}
-		else {
-			ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize) = _renderer;
-			++ParticleRenderer::cacheSize;
-		}
-		_renderer->setParticleCount(0);
-		_renderer->_emitter = nullptr;
-		_renderer = nullptr;
-	}
+    if (_renderer) {
+        _renderer->removeFromParent();
+        _renderer->_emitter = nullptr;
+        ParticleRenderer::recycle(_renderer);
+        _renderer = nullptr;
+    }
 	for (int i = 0; i < _emitter.size(); ++i) {
 		if (_emitter[i]->par) {
 			_emitter[i]->par->clearData();
@@ -168,7 +110,9 @@ void childrenPar::clearData() {
 
 void childrenPar::updateOneParticle(particleProperty& p, float dt, bool isUpdateRender/* = true*/) {
 	if (_renderer) {
-		_renderer->updateOneParticle(p, dt, isUpdateRender);
+		if (_renderer->events && isUpdateRender)
+            _renderer->events->push(ParticleEvent::Birth,_renderer->layerId,p.pos);
+        _renderer->updateOneParticle(p, dt, isUpdateRender);
 	}
 	else {
 		p.timeToLive -= dt;
@@ -207,11 +151,11 @@ void varietyFireAreaValue::setPolygonAndLineAreaLineDis() {
 
 
 void tailPro::refreshTailData() {
-	if (tailNode) {
-		//tailNode->initWithFade(fade, minSeg, stroke, color, "tail/" + tailName);
-	}
+    if (!tailNode) return;
+    tailNode->removeFromParent();
+    CC_SAFE_RELEASE_NULL(tailNode);
 }
-/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 std::string ParticleEmitter::sourcePath = "";
 void ParticleEmitter::setSourcePath(std::string path) {
 	ParticleEmitter::sourcePath = path;
@@ -234,8 +178,7 @@ void ParticleEmitter::setRunningLayer(Node* layer) {
 	this->addRender();
 }
 
-int ParticleEmitter::fireProCacheSize;
-std::map<std::string, std::vector< std::vector<emitterFirePro*>* >> ParticleEmitter::fireProVecCache;
+
 
 
 ParticleEmitter::ParticleEmitter()
@@ -323,6 +266,7 @@ emitterFirePro* ParticleEmitter::addOneFirePro(int id,parType type, std::string 
 	// 加一个 firePro
 	
 
+	if (!fireProVec) fireProVec = new std::vector<emitterFirePro*>;
 	int targetId = id;
 	if (id == -1) {
 		targetId = ParticleEmitter::fireProId;
@@ -350,9 +294,7 @@ emitterFirePro* ParticleEmitter::addOneFirePro(int id,parType type, std::string 
 	auto itor = childrenParMap.find(targetId);
 	if (itor == childrenParMap.end()) {
 		childrenPar* cPar = new childrenPar();
-		if (firePro->_parType == parType::render) {
-		}
-		else if (firePro->_parType == parType::emitter) {
+		if (firePro->_parType == parType::emitter) {
 			if (fileName != "") {
 				firePro->_emitterFileName = fileName;
 			}
@@ -378,48 +320,15 @@ bool ParticleEmitter::init() {
 }
 
 void ParticleEmitter::clearData() {
+    eventQueue.reset();
 
-	if (!fireProVec) { return; } // 没有可能说明已经清理过了
-
-	// clear
-	{
-		// firePro 写入缓存
-		auto itor = fireProVec->begin();
-		while (itor != fireProVec->end()) {
-		 	(*itor)->resetData();
-		 	itor++;
-		}
-
-		auto map_itor = ParticleEmitter::fireProVecCache.find(this->fileName);
-		if (map_itor == ParticleEmitter::fireProVecCache.end()){
-			std::vector<std::vector<emitterFirePro*>*> newFireProList;
-			newFireProList.reserve(100);
-			newFireProList.push_back( fireProVec );
-			ParticleEmitter::fireProVecCache.insert(std::make_pair(this->fileName, newFireProList));
-
-			ParticleEmitter::fireProCacheSize++;
-
-		}
-		else{
-
-			auto fireProList = &(*map_itor).second;
-			fireProList->push_back( fireProVec );
-			ParticleEmitter::fireProCacheSize++;
-
-		}
-
-		fireProVec = nullptr;
-
-		///
-		/*auto itor = fireProVec->begin();
-		while (itor != fireProVec->end()) {
-		 	delete (*itor);
-		 	itor++;
-		}
-		fireProVec->clear();
-		delete fireProVec;
-		fireProVec = nullptr;*/
-	}
+    // Cache immutable source documents only. Runtime edits must never leak into another emitter.
+    if (fireProVec) {
+        for (auto pro : *fireProVec) delete pro;
+        delete fireProVec;
+        fireProVec = nullptr;
+    }
+    runningLayer = nullptr;
 
 	auto itor = childrenParMap.begin();
 	while (itor != childrenParMap.end()) {
@@ -433,6 +342,7 @@ void ParticleEmitter::clearData() {
 }
 
 void ParticleEmitter::refreshZorder() {
+    if (!fireProVec) return;
 
 	auto itor = fireProVec->begin();
 	while (itor != fireProVec->end()) {
@@ -577,6 +487,7 @@ void ParticleEmitter::setChildrenParNewId(int oldid, int newid) {
 }
 
 void ParticleEmitter::removeFireProById(int id) {
+    if (!fireProVec) return;
 	
 	auto itor = fireProVec->begin();
 	while (itor != fireProVec->end()) {
@@ -598,6 +509,7 @@ void ParticleEmitter::removeFireProById(int id) {
 }
 
 void ParticleEmitter::addRender(bool isCreateNew /*= false*/) {
+    if (!fireProVec) return;
 	auto itor = fireProVec->begin();
 	while (itor != fireProVec->end()) {
 		auto firePro = (*itor);
@@ -606,28 +518,26 @@ void ParticleEmitter::addRender(bool isCreateNew /*= false*/) {
 			if (cPar != childrenParMap.end()) {
 				if (!cPar->second->_renderer)
 				{
-
-					//printf("cacheSize:%d\n", ParticleRenderer::cacheSize);
-					// 从缓存里面取 ParticleRenderer
-					if (!isCreateNew && ParticleRenderer::cacheSize > 0) {
-						/*cPar->second->_renderer = ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) ;
-						ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize - 1) = nullptr;
-						--ParticleRenderer::cacheSize;*/
-
-						cPar->second->_renderer = ParticleRenderer::popRenderFromCache(firePro->_maxParticleNum);
+                    if (!isCreateNew && ParticleRenderer::cacheSize > 0) {
+                        cPar->second->_renderer = ParticleRenderer::popRenderFromCache(firePro->_maxParticleNum);
 
 					}
 					// 新创建 ParticleRenderer
 					if (!cPar->second->_renderer){
 						cPar->second->_renderer = ParticleRenderer::create();
-						cPar->second->_renderer->initWithTotalParticles(10);
+						if (!cPar->second->_renderer || !cPar->second->_renderer->initWithTotalParticles(10)) {
+                            CC_SAFE_RELEASE_NULL(cPar->second->_renderer);
+                            firePro->_isActive=false;
+                            ++itor;
+                            continue;
+                        }
 
-						if (firePro->_isFlowCircleRadius) {
-							cPar->second->_renderer->isFlowCircleRadius = true;
-							cPar->second->_renderer->flowCircleRadiusFireProId = firePro->_id;
-						}
+						
 					}
-					cPar->second->_renderer->setIsAutoRemoveOnFinish(false);
+					configureLayer(*firePro,cPar->second->_renderer);
+                    cPar->second->_renderer->isFlowCircleRadius = firePro->_isFlowCircleRadius;
+                    cPar->second->_renderer->flowCircleRadiusFireProId = firePro->_id;
+                    cPar->second->_renderer->setIsAutoRemoveOnFinish(false);
 					cPar->second->_renderer->_emitter = this;
 					cPar->second->_renderer->setPosition(Vec2::ZERO);
 					cPar->second->_renderer->setRenderMode(firePro->_renderMode);
@@ -640,8 +550,7 @@ void ParticleEmitter::addRender(bool isCreateNew /*= false*/) {
 						cPar->second->_renderer->setShaderFile(firePro->vshName, firePro->fshName);
 					}
 					else {
-						if(ParticleEmitter::isUiEditorModel)
-						cPar->second->_renderer->setShaderFile("shader/default.vsh", "shader/default.fsh");
+                        cPar->second->_renderer->setShaderFile("shader/default.vsh", "shader/default.fsh");
 					}
 
 				}
@@ -666,13 +575,13 @@ void ParticleEmitter::releaseRender(bool isFouceDelete /* = false*/) {
 			if (cPar != childrenParMap.end()) {
 				if (cPar->second->_renderer)
 				{
-					if (this->runningLayer && this->runningLayer->isRunning()) {
+					if (!isFouceDelete && runningLayer && runningLayer != this && runningLayer->isRunning()) {
 
 							if (UpdateHelper::getInstance()->getValueFromEmitterVarietyValue(firePro->_life, *firePro) >= 1000) {
 								// 如果是生命值无限长的话，那么就得直接删掉这个render
 								cPar->second->_renderer->removeFromParent();
-								cPar->second->_renderer->release();
-								cPar->second->_renderer->_emitter = nullptr;
+                                cPar->second->_renderer->_emitter = nullptr;
+                                cPar->second->_renderer->release();
 								cPar->second->_renderer = nullptr;
 							}
 							else {
@@ -715,7 +624,7 @@ void ParticleEmitter::releaseRender(bool isFouceDelete /* = false*/) {
 				for (int i = 0; i < cPar->second->_emitter.size(); ++i) {
 					auto ePar = cPar->second->_emitter[i]->par;
 					
-					if (isFouceDelete) {
+					if (isFouceDelete || !runningLayer || runningLayer == this || i >= cPar->second->_particleCount || !ePar->fireProVec) {
 						ePar->removeFromParent();
 					}
 					else {
@@ -725,12 +634,14 @@ void ParticleEmitter::releaseRender(bool isFouceDelete /* = false*/) {
 						//Vec2 parentPos = this->convertToWorldSpace(Vec2::ZERO);
 						ePar->setPosition(this->worldPos.x - this->runningLayer->getPositionX(), this->worldPos.y - this->runningLayer->getPositionY());
 						ePar->release();
-						ePar->scheduleUpdateWithPriority(1); //int(CCRANDOM_0_1() * 200));
+						ePar->scheduleUpdate();
 						// 放完自死
 						ePar->setIsAutoRemoveOnFinish(true);
-					}
+                    }
+                    delete cPar->second->_emitter[i];
 				}
 				cPar->second->_emitter.clear();
+                cPar->second->_particleCount=0;
 			}
 		}
 		++itor;
@@ -756,6 +667,7 @@ void ParticleEmitter::getFatherScale() {
 }
 
 void ParticleEmitter::clearRender() {
+    if (!fireProVec) return;
 	auto itor = fireProVec->begin();
 	while (itor != fireProVec->end()) {
 		auto firePro = (*itor);
@@ -766,6 +678,7 @@ void ParticleEmitter::clearRender() {
 				{
 					
 					cPar->second->_renderer->removeFromParent();
+                    cPar->second->_renderer->_emitter=nullptr;
 					cPar->second->_renderer->release();
 					cPar->second->_renderer = nullptr;
 					
@@ -776,7 +689,34 @@ void ParticleEmitter::clearRender() {
 	}
 }
 
+void ParticleEmitter::configureLayer(emitterFirePro& f,ParticleRenderer* r) {
+    if (!r) return;
+    r->fx=f.fx;
+    r->layerId=f._id;
+    r->muted=f.muted;
+    if (f.fx.events && !eventQueue) eventQueue=std::make_shared<EventQueue>();
+    r->events=f.fx.events ? eventQueue : nullptr;
+}
+
 void ParticleEmitter::update(float dt) {
+    if (previewPaused || dt<0) return;
+    if (!monitor) { simulate(dt*previewSpeed); return; }
+    auto start=std::chrono::steady_clock::now();
+    stepPreview(dt*previewSpeed);
+    updateMs=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-start).count();
+}
+void ParticleEmitter::stepPreview(float dt) {
+    previewTime+=dt;
+    simulate(dt);
+}
+void ParticleEmitter::seekPreview(float seconds) {
+    previewPaused=true;
+    resetSystem();
+    int frames=int(clampf(seconds,0,30)*60+0.5f);
+    for (int i=0;i<frames;++i) stepPreview(1.f/60);
+}
+void ParticleEmitter::simulate(float dt) {
+    if (!fireProVec || dt < 0) return;
 	//CC_PROFILER_START_CATEGORY(kProfilerCategoryParticles, "NEW ParticleSystem - update");
 	
 	if (!this->runningLayer) {
@@ -823,8 +763,8 @@ void ParticleEmitter::update(float dt) {
 					else if (cPar->_positionType == positionType::FREE) {
 						// 由于子发射器添加在这个发射器上，得使用位置便宜回去
 						//Vec2 nowEmitterPos = this->convertToWorldSpace(Vec2::ZERO);
-						float scaleX = this->getScaleX();
-						float scaleY = this->getScaleY();
+						float scaleX = getScaleX() ? getScaleX() : 1.f;
+						float scaleY = getScaleY() ? getScaleY() : 1.f;
 						emitterPar->pro.nowEmitterPos = nowEmitterPos;
 						Vec2 offsetPos = Vec2((emitterPar->pro.emitterStartPos.x - nowEmitterPos.x) / scaleX, (emitterPar->pro.emitterStartPos.y - nowEmitterPos.y) / scaleY);
 						
@@ -842,7 +782,8 @@ void ParticleEmitter::update(float dt) {
 						emitterPar->pro.rotation.constValue += rotationSpeed * dt;
 					}
 
-					emitterPar->par->setRotation(emitterPar->par->getParent()->getRotation() + emitterPar->pro.rotation.constValue);
+					emitterPar->par->setRotation(emitterPar->par->getParent()->getRotation() + rotation);
+                    if (monitor) emitterPar->par->simulate(dt);
 
 					parIndex++;
 
@@ -854,8 +795,8 @@ void ParticleEmitter::update(float dt) {
 
 					if (cPar->_positionType == positionType::FREE) {
 						//Vec2 nowEmitterPos = this->convertToWorldSpace(Vec2::ZERO);
-						float scaleX = this->getScaleX();
-						float scaleY = this->getScaleY();
+						float scaleX = getScaleX() ? getScaleX() : 1.f;
+						float scaleY = getScaleY() ? getScaleY() : 1.f;
 						emitterPar->pro.nowEmitterPos = nowEmitterPos;
 						Vec2 offsetPos = Vec2((emitterPar->pro.emitterStartPos.x - nowEmitterPos.x) / scaleX, (emitterPar->pro.emitterStartPos.y - nowEmitterPos.y) / scaleY);
 
@@ -938,12 +879,17 @@ void ParticleEmitter::stopSystem() {
 	//firePro._emitCounter = 0;
 }
 void ParticleEmitter::resetSystem() {
+    previewTime=0;
+    if (eventQueue) {eventQueue->pending.clear();eventQueue->dropped=0;}
+    if (!fireProVec) return;
 	_isActive = true;
 
 	{
 		auto itor = fireProVec->begin();
 		while (itor != fireProVec->end()) {
 			(*itor)->resetData();
+            auto group=getChildrenParById((*itor)->_id);
+            if (group) configureLayer(**itor,group->_renderer);
 			itor++;
 		}
 	}
@@ -970,7 +916,7 @@ bool ParticleEmitter::writeJsonData(m_rapidjson::Document& object, m_rapidjson::
 	while (itor != fireProVec->end()) {
 		m_rapidjson::Value cObject(m_rapidjson::kObjectType);
 
-		(*itor)->writeJsonData((m_rapidjson::Document&)cObject, allocator);
+		(*itor)->writeJsonData(cObject, allocator);
 
 		object.PushBack(cObject, allocator);
 		itor++;
@@ -980,9 +926,12 @@ bool ParticleEmitter::writeJsonData(m_rapidjson::Document& object, m_rapidjson::
 }
 void ParticleEmitter::readJsonData(m_rapidjson::Document& doc) {
 	//this->clearData();
-	this->runningLayer = nullptr;
-
-	this->fireProVec = new std::vector<emitterFirePro*>;
+    if (!FileCenter::validate(doc)) return;
+    clearData();
+    previewTime=0;
+    previewPaused=false;
+    _isActive = true;
+    fireProVec = new std::vector<emitterFirePro*>;
 
 	/////
 	if (doc.IsArray()) {
@@ -1010,7 +959,7 @@ void ParticleEmitter::readJsonData(m_rapidjson::Document& doc) {
 			}
 
 			auto firePro = this->addOneFirePro(id , ptype, emitterFile);
-			firePro->readJsonData((m_rapidjson::Document&)array[i]);
+			firePro->readJsonData(array[i]);
 
 			
 		}
@@ -1024,9 +973,23 @@ void ParticleEmitter::readJsonData(m_rapidjson::Document& doc) {
 //***********************************************************************************---- 结构体的读写文件 ----*****************************************************************
 
 // 写数据到json文件
-bool emitterFirePro::writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator) {
+bool emitterFirePro::writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator) {
 	// id
 	object.AddMember("id", _id, allocator);
+    Effects defaults;
+    size_t n;
+    const Field* fields=effectFields(n);
+    m_rapidjson::Value extras(m_rapidjson::kObjectType);
+    bool enabled=false;
+    for (size_t i=0;i<n;++i) {
+        auto member=fields[i].member;
+        if (fx.*member!=defaults.*member) {
+            extras.AddMember(fields[i].key,fx.*member,allocator);
+            enabled=true;
+        }
+    }
+    if (!fx.mask.empty()) { extras.AddMember("mask",fx.mask.c_str(),allocator); enabled=true; }
+    if (enabled) object.AddMember("effects",extras,allocator);
 	
 	object.AddMember("tagName", _tagName.c_str(), allocator);
 	object.AddMember("localZorder", _localZorder, allocator);
@@ -1134,7 +1097,17 @@ bool emitterFirePro::writeJsonData(m_rapidjson::Document& object, m_rapidjson::D
 	return true;
 }
 
-void emitterFirePro::readJsonData(m_rapidjson::Document& doc) {
+void emitterFirePro::readJsonData(m_rapidjson::Value& doc) {
+    fx=Effects();
+    shape.reset();
+    if (doc.HasMember("effects")) {
+        const auto& obj=doc["effects"];
+        size_t n;
+        auto fields=effectFields(n);
+        for (size_t i=0;i<n;++i) if (obj.HasMember(fields[i].key))
+            fx.*(fields[i].member)=float(obj[fields[i].key].GetDouble());
+        if (obj.HasMember("mask")) fx.mask=obj["mask"].GetString();
+    }
 	if (doc.HasMember("id")) {
 		_id = doc["id"].GetInt();
 	}
@@ -1162,13 +1135,9 @@ void emitterFirePro::readJsonData(m_rapidjson::Document& doc) {
 	if (doc.HasMember("texName")) { 
 		_texName = doc["texName"].GetString();
 
-		float start = _texName.rfind("\/", _texName.size());
-		if (start > -1) {
-			std::string name = _texName.substr(start + 1, _texName.size());
-			_texName = name;
-		}
-
-		_texName = ParticleEmitter::texturePath + _texName;
+        const size_t slash = _texName.find_last_of("/\\");
+        if (!ParticleEmitter::texturePath.empty())
+            _texName = ParticleEmitter::texturePath + _texName.substr(slash + 1);
 	}
 	if (doc.HasMember("renderMode")) {
 		std::string renderModeStr = doc["renderMode"].GetString();
@@ -1279,7 +1248,7 @@ void emitterFirePro::readJsonData(m_rapidjson::Document& doc) {
 }
 ////---------------------------------------------------------------------------------------------------------------------------------------
 
-void tailPro::writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey) {
+void tailPro::writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey) {
 	m_rapidjson::Value cObject(m_rapidjson::kObjectType);
 
 	cObject.AddMember("isActive", isActive, allocator);
@@ -1299,7 +1268,7 @@ void tailPro::writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document
 	object.AddMember(nameKey, cObject, allocator);
 }
 
-void tailPro::readJsonData(m_rapidjson::Document& doc, char* nameKey) {
+void tailPro::readJsonData(m_rapidjson::Value& doc, char* nameKey) {
 	if (doc.HasMember(nameKey)) {
 		if (doc[nameKey].IsObject()) {
 			m_rapidjson::Value& object = doc[nameKey];
@@ -1310,13 +1279,9 @@ void tailPro::readJsonData(m_rapidjson::Document& doc, char* nameKey) {
 				tailName = object["tailName"].GetString();
 
 				if (tailName != "") {
-					float start = tailName.rfind("\/", tailName.size());
-					if (start > -1) {
-						std::string name = tailName.substr(start + 1, tailName.size());
-						tailName = name;
-					}
-
-					tailName = ParticleEmitter::tailPath + tailName;
+					if (!ParticleEmitter::tailPath.empty())
+                        tailName = tailName.substr(tailName.find_last_of("/\\") + 1);
+                    tailName = ParticleEmitter::tailPath + tailName;
 				}
 			}
 			if (object.HasMember("fade")) {
@@ -1336,7 +1301,7 @@ void tailPro::readJsonData(m_rapidjson::Document& doc, char* nameKey) {
 }
 
 ////---------------------------------------------------------------------------------------------------------------------------------------
-void varietyFireAreaValue::writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator , char* nameKey) {
+void varietyFireAreaValue::writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator , char* nameKey) {
 	m_rapidjson::Value cObject(m_rapidjson::kObjectType);
 
 	if (fAreaType == fireAreaType::rect) {
@@ -1402,7 +1367,7 @@ void varietyFireAreaValue::writeJsonData(m_rapidjson::Document& object, m_rapidj
 	object.AddMember ( nameKey , cObject , allocator);
 }
 
-void varietyFireAreaValue::readJsonData(m_rapidjson::Document& doc, char* nameKey) {
+void varietyFireAreaValue::readJsonData(m_rapidjson::Value& doc, char* nameKey) {
 	polygonPoints.clear();
 	isChangePolygonToTriangleVec = false;
 	linePoints.clear();
@@ -1465,7 +1430,7 @@ void varietyFireAreaValue::readJsonData(m_rapidjson::Document& doc, char* nameKe
 
 
 ////---------------------------------------------------------------------------------------------------------------------------------------
-void emitterVarietyValue::writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey) {
+void emitterVarietyValue::writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey) {
 	m_rapidjson::Value cObject(m_rapidjson::kObjectType);
 
 	if (pType == emitterPropertyType::oneConstant) {
@@ -1534,7 +1499,7 @@ void emitterVarietyValue::writeJsonData(m_rapidjson::Document& object, m_rapidjs
 	object.AddMember(nameKey, cObject, allocator);
 }
 
-void emitterVarietyValue::readJsonData(m_rapidjson::Document& doc, char* nameKey) {
+void emitterVarietyValue::readJsonData(m_rapidjson::Value& doc, char* nameKey) {
 	pType = emitterPropertyType::oneConstant;
 	constValues.clear();
 	//curvePoints.clear();
@@ -1576,7 +1541,7 @@ void emitterVarietyValue::readJsonData(m_rapidjson::Document& doc, char* nameKey
 					curvePoints.push_back(Vec3(x,y,z));
 				}*/
 
-				mCurveLine.pointNum = array.Size();
+				mCurveLine.pointNum = array.Size() > MAX_CURVE_NUM ? MAX_CURVE_NUM : (int)array.Size();
 				for (int i = 0; i < array.Size(); ++i) {
 					m_rapidjson::Value& item = array[i];
 					float x = item["x"].GetDouble();
@@ -1596,7 +1561,7 @@ void emitterVarietyValue::readJsonData(m_rapidjson::Document& doc, char* nameKey
 }
 
 ////---------------------------------------------------------------------------------------------------------------------------------------
-void emitterColorValue::writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey) {
+void emitterColorValue::writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey) {
 	m_rapidjson::Value cObject(m_rapidjson::kObjectType);
 
 	if (pType == emitterPropertyType::oneConstant) {
@@ -1681,7 +1646,7 @@ void emitterColorValue::writeJsonData(m_rapidjson::Document& object, m_rapidjson
 	object.AddMember(nameKey, cObject, allocator);
 }
 
-void emitterColorValue::readJsonData(m_rapidjson::Document& doc, char* nameKey) {
+void emitterColorValue::readJsonData(m_rapidjson::Value& doc, char* nameKey) {
 	pType = emitterPropertyType::oneConstant;
 	constColors.clear();
 	curveColors.clear();
@@ -1760,9 +1725,8 @@ void emitterColorValue::readJsonData(m_rapidjson::Document& doc, char* nameKey) 
 ////----- 提供给外部的接口
 void ParticleEmitter::setFirePro_LocalZOrder(int id, int localZOrder) {
 	auto firePro = this->getFireProById(id);
-	if (firePro) {
-		firePro->_localZorder = localZOrder;
-	}
+	if (!firePro) return;
+    firePro->_localZorder = localZOrder;
 
 	auto cPar = childrenParMap.find(firePro->_id);
 	if (cPar != childrenParMap.end()) {
@@ -1805,7 +1769,7 @@ void ParticleEmitter::setFirePro_AnchorPoint(int id, float x, float y) {
 void ParticleEmitter::setFirePro_MaxParticleNum(int id, int num) {
 	auto firePro = this->getFireProById(id);
 	if (firePro) {
-		firePro->_maxParticleNum = num;
+		firePro->_maxParticleNum = num > 0 ? num : 0;
 	}
 }
 
@@ -1890,6 +1854,8 @@ void ParticleEmitter::setFirePro_IsFlowCircleRadius(int id, bool isFlow) {
 	auto firePro = this->getFireProById(id);
 	if (firePro) {
 		firePro->_isFlowCircleRadius = isFlow;
+        auto child=getChildrenParById(id);
+        if (child && child->_renderer) child->_renderer->isFlowCircleRadius=isFlow;
 	}
 }
 
@@ -1927,7 +1893,8 @@ void ParticleEmitter::setFirePro_fireArea_pushPolygonPoint(int id, float posX, f
 	auto firePro = this->getFireProById(id);
 	if (firePro) {
 		firePro->_fireArea.fAreaType = fireAreaType::polygon;
-		firePro->_fireArea.polygonPoints.push_back(Vec2(posX , posY));
+		firePro->_fireArea.isChangePolygonToTriangleVec=false;
+        firePro->_fireArea.polygonPoints.push_back(Vec2(posX , posY));
 	}
 }
 
@@ -1935,7 +1902,8 @@ void ParticleEmitter::setFirePro_fireArea_pushLinePoint(int id, float posX, floa
 	auto firePro = this->getFireProById(id);
 	if (firePro) {
 		firePro->_fireArea.fAreaType = fireAreaType::lines;
-		firePro->_fireArea.linePoints.push_back(Vec2(posX, posY));
+		firePro->_fireArea.isChangePolygonToTriangleVec=false;
+        firePro->_fireArea.linePoints.push_back(Vec2(posX, posY));
 	}
 }
 
@@ -1949,7 +1917,8 @@ void ParticleEmitter::setFirePro_tailPro_isActive(int id, bool isActive) {
 void ParticleEmitter::setFirePro_tailPro(int id, std::string tailName, float fade, float minSeg, float stroke, float color_r, float color_g, float color_b) {
 	auto firePro = this->getFireProById(id);
 	if (firePro) {
-		firePro->_tailPro.tailName = tailName;
+		firePro->_tailPro.refreshTailData();
+        firePro->_tailPro.tailName = tailName;
 		firePro->_tailPro.fade = fade;
 		firePro->_tailPro.minSeg = minSeg;
 		firePro->_tailPro.stroke = stroke;
@@ -2054,7 +2023,7 @@ void ParticleEmitter::setFirePro_varietyValue(int id, std::string valueType, flo
 	if (firePro) {
 		auto vValue = getVarietyValueByType(firePro, valueType);
 		if (vValue) {
-			vValue->pType == emitterPropertyType::oneConstant;
+			vValue->pType = emitterPropertyType::oneConstant;
 			vValue->constValue = value;
 		}
 	}
@@ -2065,7 +2034,7 @@ void ParticleEmitter::setFirePro_varietyValue(int id, std::string valueType, flo
 	if (firePro) {
 		auto vValue = getVarietyValueByType(firePro, valueType);
 		if (vValue) {
-			vValue->pType == emitterPropertyType::randBetweenTwoConst;
+			vValue->pType = emitterPropertyType::randBetweenTwoConst;
 			vValue->randConst1 = randvalue1;
 			vValue->randConst2 = randvalue2;
 		}
@@ -2078,6 +2047,7 @@ void ParticleEmitter::setFirePro_varietyValue_clear(int id, std::string valueTyp
 		auto vValue = getVarietyValueByType(firePro, valueType);
 		if (vValue) {
 			vValue->constValues.clear();
+            vValue->mCurveLine.pointNum = 0;
 			//vValue->curvePoints.clear();
 		}
 	}
@@ -2089,7 +2059,7 @@ void ParticleEmitter::setFirepro_varietyValue_pushMoreValue(int id, std::string 
 	if (firePro) {
 		auto vValue = getVarietyValueByType(firePro, valueType);
 		if (vValue) {
-			vValue->pType == emitterPropertyType::moreConstant;
+			vValue->pType = emitterPropertyType::moreConstant;
 			vValue->constValues.push_back(value);
 		}
 	}
@@ -2101,7 +2071,7 @@ void ParticleEmitter::setFirePro_varietyValue_pushCurveValue(int id, std::string
 	if (firePro) {
 		auto vValue = getVarietyValueByType(firePro, valueType);
 		if (vValue) {
-			vValue->pType == emitterPropertyType::curve;
+			vValue->pType = emitterPropertyType::curve;
 			
 			float realX = x;
 			if (valueType == "moveSpeedOfLife" || valueType == "moveAccOfLife" || valueType == "moveAngleOfLife" || valueType == "moveAngleSpeedOfLife" ||
@@ -2116,8 +2086,8 @@ void ParticleEmitter::setFirePro_varietyValue_pushCurveValue(int id, std::string
 				
 
 			//vValue->curvePoints.push_back(Vec3(realX, value , randValue));
-			if (vValue->mCurveLine.pointNum < MAX_CURVE_NUM - 1) {
-				auto pointPtr = &vValue->mCurveLine.points[++vValue->mCurveLine.pointNum];
+			if (vValue->mCurveLine.pointNum < MAX_CURVE_NUM) {
+				auto pointPtr = &vValue->mCurveLine.points[vValue->mCurveLine.pointNum++];
 				pointPtr->x = realX;
 				pointPtr->y = value;
 				pointPtr->z = randValue;
@@ -2229,67 +2199,24 @@ void ParticleEmitter::setFirePro_colorValue_pushCurveValue(int id, std::string v
 			cPoint.colorY = Color3B(color_r, color_g, color_b);
 			cPoint.colorRand = Vec3(randcolor_r,randcolor_g,randcolor_b);
 
-			colorValue->curveColors.push_back(cPoint);
+			if (colorValue->curveColors.size() < MAX_CURVE_NUM) colorValue->curveColors.push_back(cPoint);
 		}
 
 	}
 }
 
 void ParticleEmitter::readJsonDataFromFile(std::string filename) {
-	//this->setPosition(Vec2::ZERO);
-	//CocosApiFactory::getInstance()->setPosition( this , Vec2::ZERO );
-	this->fileName = filename;
-
-	// 如果有缓存,从缓存取
-	bool isDealByCache = false;
-	auto map_itor = fireProVecCache.find(filename);
-	if (map_itor != fireProVecCache.end() && !ParticleEmitter::isUiEditorModel){
-		auto fireProList = &(*map_itor).second;
-
-		if(fireProList->size() > 0){
-			isDealByCache = true;
-			auto oldFireProVec = std::move(fireProList->back());
-			fireProList->pop_back();
-
-			this->fireProVec = oldFireProVec;
-
-			ParticleEmitter::fireProCacheSize--;
-
-
-			// 添加 childrenParMap
-			auto fireProItor = this->fireProVec->begin();
-			while (fireProItor != this->fireProVec->end()) {
-				auto itor = childrenParMap.find( (*fireProItor)->_id );
-				if (itor == childrenParMap.end()) {
-					childrenPar* cPar = new childrenPar();
-					if ((*fireProItor)->_parType == parType::render) {
-					}
-					else if ((*fireProItor)->_parType == parType::emitter) {
-						/*if (fileName != "") {
-							(*fireProItor)->_emitterFileName = fileName;
-						}*/
-					}
-					childrenParMap.insert(std::make_pair((*fireProItor)->_id, cPar));
-				}
-
-				fireProItor++;
-			}
-			
-		}
-	}
-
-	if (!isDealByCache){
-
-		// 没有则创建
-		this->readJsonData(FileCenter::getInstance()->readJsonData(filename));
-
-		float start = filename.rfind("\/", filename.size());
-		if (start > -1) {
-			std::string path = filename.substr(0, start + 1);
-			ParticleEmitter::sourcePath = path;
-			//CCLOG("-------------------ParticleEmitter::sourcePath :%s", ParticleEmitter::sourcePath);
-		}
-	}
+    auto& doc = FileCenter::getInstance()->readJsonData(filename);
+    if (!doc.IsArray()) return;
+    // The editor supports one level of sub-emitters. Avoid cyclic child creation in external files.
+    if (_isChildEmitter) {
+        for (unsigned i=0; i<doc.Size(); ++i)
+            if (!strcmp(doc[i]["parType"].GetString(),"emitter")) return;
+    }
+    fileName = filename;
+    folder = filename.substr(0, filename.find_last_of("/\\") + 1);
+    if (folder.empty()) folder = sourcePath;
+    readJsonData(doc);
 }
 
 void ParticleEmitter::setShaderFile(int id, std::string vName, std::string fName) {

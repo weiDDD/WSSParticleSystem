@@ -1,4 +1,4 @@
-/*
+﻿/*
 	wss 17/4/19
 
 	绘制粒子系统中的所有粒子
@@ -9,6 +9,8 @@
 #define _PARTICLE_RENDERER_H_
 
 #include "cocos2d.h"
+#include <memory>
+#include "ParticleEffects.h"
 using namespace cocos2d;
 
 namespace pp {
@@ -70,53 +72,31 @@ namespace PRender {
 	
 
 	// 粒子属性值
-	struct particleVarietyValue {
-		particleVarietyValue() {
-			pType = particlePropertyType::constValue;
-			constValue = 0;
-			delta = 0;
-			//curvePoints;
-			//isSetCurveKB = false;
-
-			//curveKbFirstPoint = nullptr;
-		}
-		~particleVarietyValue() {
-		}
-
-		void resetData();
-
-		// 刷新一次地址的指针，因为当这个结构体被拷贝时会导致指针改变，curveKbFirstPoint指向不正确的地址
-		void refreshPointer();
-
-		float getParticleVarietyValue(float nowTime); 
-
-
-		particlePropertyType pType;
-		// 常值
-		float constValue;
-		// 常值每秒间隔
-		float delta;
-		// 曲线数据，横坐标为粒子生命周期 , 这个值应该 不是指针，这个值在 particleEmitter中的setParticleVarietyValue函数传入，
-		//std::vector<Vec2> curvePoints;
-		// 曲线数据
-		curveLine mCurveLine;
-
-		// 首地址 & 大小
-		//Vec2* curvePointFirstPoint;
-		//int curvePointSize;
-
-		//float curveLeftPointX;
-		//float curveRightPointX;
-
-		// 是否给KB赋值了,曲线点改变时，这个值为 false
-		//bool isSetCurveKB;
-		// 曲线数据的 k,b值
-		//std::vector<Vec2> curveKB;
-
-		// 首地址 & 大小
-		//Vec2* curveKbFirstPoint;
-
-	};
+    struct Sample { float x, y, slope; };
+    // Storage never grows after compilation. Keep a read-only view for the
+    // per-particle loop, avoiding repeated checked STL accesses in Win32 Debug.
+    template<class T> class CurveSamples {
+        std::vector<T> storage;
+    public:
+        explicit CurveSamples(size_t n) : storage(n), points(storage.data()), count(n) {}
+        CurveSamples(const CurveSamples&) = delete;
+        CurveSamples& operator=(const CurveSamples&) = delete;
+        const T* const points;
+        const size_t count;
+        T& operator[](size_t i) { return storage[i]; }
+        const T& operator[](size_t i) const { return storage[i]; }
+        size_t size() const { return count; }
+    };
+    typedef CurveSamples<Sample> Samples;
+    struct particleVarietyValue {
+        particlePropertyType pType = particlePropertyType::constValue;
+        float constValue = 0;
+        float offset = 0;
+        std::shared_ptr<const Samples> samples;
+        void resetData() { samples.reset(); offset = constValue = 0; pType = particlePropertyType::constValue; }
+        void refreshPointer() {}
+        float getParticleVarietyValue(float nowTime);
+    };
 
 	// 颜色曲线点
 	struct colorCurvePoint {
@@ -133,64 +113,31 @@ namespace PRender {
 		Color3B realColorY;   //+ colorRand 后的值
 	};
 	// 颜色曲线
-	struct colorCurveLine {
-		colorCurveLine() {
-			pointNum = 0;
-		}
-		int pointNum;
-		colorCurvePoint points[MAX_CURVE_NUM];
-	};
-
-	// 颜色属性值
-	struct particleColorValue {
-		particleColorValue() {
-			pType = particlePropertyType::none;
-			constColor = Color3B(0, 0, 0);
-			deltaColor = Color3B(0, 0, 0);
-			//isSetRealColorY = false;
-		}
-
-		// 刷新一次地址的指针，因为当这个结构体被拷贝时会导致指针改变，curveKbFirstPoint指向不正确的地址
-		void refreshPointer();
-
-		void resetData();
-
-		// 获取粒子 颜色 属性的函数
-		Color3B getParticleVarietyValue(float nowTime);
-
-		particlePropertyType pType;
-		// 常值
-		Color3B constColor;
-		// 常值每秒间隔
-		Color3B deltaColor;
-		// 曲线数据，横坐标为粒子的生命周期
-		//std::vector<colorCurvePoint> curveColors;
-
-		// 颜色曲线
-		colorCurveLine curveLine;
-
-		// 是否设置了 realColorY 
-		//bool isSetRealColorY;
-
-		//// 一些 方便数据
-		//float curveLeftPointX;
-		//float curveRightPointX;
-		//colorCurvePoint* curveColorsFirstPtr;
-		//int curveColorsSize;
-
-	};
-
+    struct ColorSample { float x; Color3B color; };
+    typedef CurveSamples<ColorSample> ColorSamples;
+    struct particleColorValue {
+        particlePropertyType pType = particlePropertyType::none;
+        Color3B constColor = Color3B::WHITE;
+        std::shared_ptr<const ColorSamples> samples;
+        void resetData() { samples.reset(); pType = particlePropertyType::none; constColor = Color3B::WHITE; }
+        void refreshPointer() {}
+        Color3B getParticleVarietyValue(float nowTime);
+    };
 
 	// 每个粒子的属性,最终的属性
 	struct particleProperty {
 		particleProperty() {
-			gravitySpeedX = 0;
-			gravitySpeedY = 0;
+			gpuTime = speedX = speedY = 0;
+            live = timeToLive = 0;
+            pos = Vec2::ZERO;
+            gravitySpeedX = gravitySpeedY = 0;
 			isLockRotationToMoveAngle = false;
 		}
 		void resetData() {
-			gravitySpeedX = 0;
-			gravitySpeedY = 0;
+			gpuTime = speedX = speedY = 0;
+            live = timeToLive = 0;
+            pos = Vec2::ZERO;
+            gravitySpeedX = gravitySpeedY = 0;
 
 			speed.resetData();
 			acc.resetData();
@@ -232,6 +179,7 @@ namespace PRender {
 
 		//发射时的 相对于中心点的角度
 		float startToCenterAngle = 0;
+        float gpuTime = 0;
 		// 发射时，发射器的位置
 		Vec2 emitterPos;
 		// 发射时，粒子跟随发射器旋转后的偏移量
@@ -309,34 +257,45 @@ namespace PRender {
 		LINES
 	};
 
-	class ParticleRenderer :public Node, public TextureProtocol
+	bool advanceParticle(particleProperty& p,float dt,bool allowFlight,bool forceFrame,
+                         const Effects& fx,EventQueue* events,int layerId);
+
+    class ParticleRenderer :public Node, public TextureProtocol
 	{
 	public:
 
 		// 搞一个静态的存储器
 		static int cacheSize;
+        static void recycle(ParticleRenderer* renderer);
+        static void purgeCache();
+        // 0 forces the portable path. 1 lets tests exercise even a single instance.
+        static unsigned instanceThreshold;
+        static int budget;
+        static float quality;
+        // Call once per rendered frame if adaptive emission is desired.
+        static void adaptQuality(float dt,float targetFPS=60.f);
+        int limit(int requested) const;
+        bool outside() const;
+        bool muted=false;
+        Effects fx;
+        std::shared_ptr<EventQueue> events;
+        int layerId=0;
+        bool gpuLookup() const { return lutFrame; }
+        size_t reservedBytes() const;
+        int submitted() const { return drawnCount; }
+        static void setQuality(float q) { quality=clampf(q,0,1); }
+        static void setBudget(int n) { budget=(std::max)(0,n); }
+
+        bool usingInstances() const { return gpuFrame; }
+        static size_t instanceBytes();
+        bool usesDefaultMaterial() const;
 		static int maxCacheSize;
 		static std::vector<ParticleRenderer*> renderCache;
 		static ParticleRenderer* popRenderFromCache(int totalParticles);
 		
 		// int 类型数组，包括开始指针，和数组大小
-		struct intVec {
-			intVec(const int* f, int s) {
-				vec = (const int*)f;
-				size = (GLsizei)s;
-			}
-			const int* vec;
-			GLsizei size;
-		};
-		// float 类型数组，包括开始指针，和数组大小
-		struct floatVec {
-			floatVec(const float* f, int s) {
-				vec = (const float*)f;
-				size = (GLsizei)s;
-			}
-			const float* vec;
-			GLsizei size;
-		};
+        typedef std::vector<int> intVec;
+        typedef std::vector<float> floatVec;
 
 		ParticleRenderer();
 		~ParticleRenderer();
@@ -369,15 +328,15 @@ namespace PRender {
 		void initTexCoordsWithRect(const Rect& rect);
 
 		// 分配 渲染队列的内存
-		bool allocMemory();
+		bool resizeStorage(int count);
 		// 初始化 顶点索引
 		void initIndices();
 
 		// 设置开启VBO,VAO
-		void setupVBOandVAO();
+		
 		void setupVBO();
 
-		virtual void postStep();
+		
 
 		virtual void updateBlendFunc();
 		// 更新渲染一个粒子的渲染
@@ -416,35 +375,16 @@ namespace PRender {
 		///////////////////////////////////////////////// 设置shader文件
 		std::string vshName = "";
 		std::string fshName = "";
-		void setShaderFile(std::string vName, std::string fName){
-			if (vshName != vName || fshName != fName) {
-				vshName = vName;
-				fshName = fName;
-
-				auto glprogramstate = GLProgramState::getOrCreateWithShaders(vshName, fshName, "");
-			
-				//auto pProgram = GLProgram::createWithFilenames(vshName, fshName);
-				///创建shaderstate  shader状态
-				//auto glprogramstate = GLProgramState::getOrCreateWithGLProgram(pProgram);
-				///设置shader
-				setGLProgramState(glprogramstate);
-			}
-		}
+		void setShaderFile(std::string vName, std::string fName);
 
 		////设置第二重纹理
 		void setSecondTex(std::string name){
-			auto image = new (std::nothrow) Image();
-			std::string fullpath = FileUtils::getInstance()->fullPathForFilename(name);
-			bool bRet = image->initWithImageFile(fullpath);
-
-			texture = new (std::nothrow) Texture2D();
-
-			if (texture && texture->initWithImage(image)) {
-				image->release();
-				tex = texture->getName();
-			}
-			//tex = Director::getInstance()->getTextureCache()->addImage(name)->getName();
-		}
+            Texture2D* next = name.empty() ? nullptr : Director::getInstance()->getTextureCache()->addImage(name);
+            CC_SAFE_RETAIN(next);
+            CC_SAFE_RELEASE(texture);
+            texture = next;
+            tex = next ? next->getName() : 0;
+        }
 
 		/////所有参数的map
 		std::map<std::string, float> floatArgMap;    ///float类型的参数的map
@@ -488,7 +428,30 @@ namespace PRender {
 		GLuint tex;
 
 	private:
-		//////------ 绘制相关
+        struct Instance {
+            float x, y, vx, vy;
+            float halfWidth, halfHeight, angle, age;
+            Color4B color;
+        };
+        std::vector<Instance> instances;
+        Instance* instanceData=nullptr;
+        bool gpuFrame = false, lutFrame=false, hadSheet=false, forceFrame=false, sheetFrame=false;
+        GLuint curveTex=0;
+        GLProgram* curveProgram=nullptr;
+        std::shared_ptr<const Samples> lutSize,lutAlpha;
+        std::shared_ptr<const ColorSamples> lutColor;
+        Color3B lutTint;
+        bool lutPremult=false;
+        bool prepareCurves();
+        void applySheet(V3F_C4B_T2F_Quad& quad,float age);
+
+        bool gpuRejected = false;
+        GLuint corners = 0;
+        GLProgram* gpuProgram = nullptr;
+        GLint uvLocation = -1;
+        bool prepareInstances();
+        void drawInstances();
+        //////------ 绘制相关
 		/** conforms to CocosNodeTexture protocol */
 		BlendFunc _blendFunc;
 		// 纹理
@@ -499,7 +462,8 @@ namespace PRender {
 		// VAO & VBO 相关
 		V3F_C4B_T2F_Quad    *_quads;        // quads to be rendered
 		GLushort            *_indices;      // indices 顶点索引
-		GLuint              _VAOname;
+		std::map<std::string, GLint> uniformLocations;
+        GLint uniformLocation(const std::string& name);
 		GLuint              _buffersVBO[2]; //0: vertex  1: indices
 
 		QuadCommand _quadCommand;           // quad command
@@ -526,6 +490,7 @@ namespace PRender {
 
 		//!  粒子索引
 		int _particleIdx;
+        int drawnCount = 0;
 		// 粒子的位置运动类型,自由 or 相对
 		positionType _positionType;
 

@@ -3,6 +3,7 @@
 #define __FILE_CENTER_H__
 
 #include "cocos2d.h"
+#include <memory>
 #include "mjson/rapidjson.h"
 #include "mjson/document.h"
 #include "mjson/writer.h"
@@ -13,16 +14,6 @@
 using namespace m_rapidjson;
 using namespace pp;
 
-struct fileCacheValue {
-	fileCacheValue() {
-		value = nullptr;
-		isAgainWrited = false;
-	}
-
-	m_rapidjson::Document* value;
-	bool isAgainWrited;
-};
-
 class FileCenter {
 public:
 	static FileCenter* instance;
@@ -30,10 +21,13 @@ public:
 	bool writeJsonData(std::string fileName , pp::ParticleEmitter* fireData);
 	m_rapidjson::Document& readJsonData(std::string fileName);
 
-	std::map<std::string, fileCacheValue> jsonCacheData;
-
+    static bool serialize(pp::ParticleEmitter* emitter, std::string& text);
+    static bool validate(const m_rapidjson::Value& data);
+    void invalidate(const std::string& path);
 private:
-
+    typedef std::shared_ptr<m_rapidjson::Document> Entry;
+    std::map<std::string, Entry> cache;
+    m_rapidjson::Document invalid;
 };
 
 

@@ -18,7 +18,8 @@ UpdateHelper* UpdateHelper::instance = UpdateHelper::getInstance();
 
 UpdateHelper* UpdateHelper::getInstance() {
 	if (!instance) {
-		instance = new UpdateHelper();
+		static UpdateHelper helper;
+        instance = &helper;
 		UpdateHelper::initSinCosChacheValue();
 	}
 	return instance;
@@ -36,12 +37,8 @@ void UpdateHelper::initSinCosChacheValue(){
 
 float UpdateHelper::getSinCacheValue(int angle){
 
-	while (angle < 0){
-		angle += 360;
-	}
-	while (angle > 360){
-		angle -= 360;
-	}
+	angle %= 360;
+    if (angle < 0) angle += 360;
 
 	/*angle = fmod(angle, 360.0);
 	if (angle < 0)
@@ -51,12 +48,8 @@ float UpdateHelper::getSinCacheValue(int angle){
 
 float UpdateHelper::getCosCacheValue(int angle){
 
-	while (angle < 0){
-		angle += 360;
-	}
-	while (angle > 360){
-		angle -= 360;
-	}
+	angle %= 360;
+    if (angle < 0) angle += 360;
 
 	/*angle = fmod(angle, 360.0);
 	if (angle < 0)
@@ -264,7 +257,7 @@ void UpdateHelper::changePolygonToTriangleVec(std::vector<Vec2>& polygonPoints, 
 // 更新粒子的运动
 void UpdateHelper::updateParticleMove(particleProperty& p,float dt) {
 	// 当前经过的时间 在全部总生命中的百分比
-	float nowTimePrecent = 100 - p.timeToLive / p.live * 100;  //(p.live - p.timeToLive) / p.live * 100;
+	float nowTimePrecent = 100 - p.timeToLive / (std::max)(p.live, 1e-8f) * 100;  //(p.live - p.timeToLive) / p.live * 100;
 
 	// 速度
 	float speed = p.speed.getParticleVarietyValue(nowTimePrecent);
@@ -342,7 +335,7 @@ float UpdateHelper::getValueFromEmitterVarietyValue(emitterVarietyValue& value ,
 		//for (int i = 0; i < size - 1; ++i) {
 		//	Vec3 lastPos = ((value).curvePoints)[i];
 		//	Vec3 pos = ((value).curvePoints)[i + 1];
-		//	float inDurationX = nowTimeInDuration / firePro._duration;
+		//	float inDurationX = (std::max)(0.0f, nowTimeInDuration) / (std::max)(firePro._duration, 1e-8f);
 		//	if (inDurationX < pos.x) {
 		//		//
 		//		float leftDownY = lastPos.y - lastPos.z;
@@ -362,8 +355,8 @@ float UpdateHelper::getValueFromEmitterVarietyValue(emitterVarietyValue& value ,
 		for (int i = 0; i < size - 1; ++i) {
 			auto lastPos = &value.mCurveLine.points[i];
 			auto pos = &value.mCurveLine.points[i + 1];
-			float inDurationX = nowTimeInDuration / firePro._duration;
-			if (inDurationX < pos->x) {
+			float inDurationX = (std::max)(0.0f, nowTimeInDuration) / (std::max)(firePro._duration, 1e-8f);
+			if (inDurationX < pos->x && pos->x > lastPos->x) {
 				//
 				float leftDownY = lastPos->y - lastPos->z;
 				float rightDownY = pos->y - pos->z;
@@ -386,47 +379,58 @@ float UpdateHelper::getValueFromEmitterVarietyValue(emitterVarietyValue& value ,
 }
 
 // 设置粒子生命周期内的属性
-void UpdateHelper::setParticleVarietyValue(particleVarietyValue &pValue, emitterVarietyValue &eValue, float pLife) {
-	if (eValue.pType == emitterPropertyType::curve)
-	{
-		pValue.pType = particlePropertyType::curve;
-		pValue.mCurveLine.pointNum = 0;
+// Randomized samples cannot share values. Reuse fixed-length allocations on
+// the simulation thread. Weak deleters also handle shutdown after the pool dies.
+namespace {
+template<class T> struct SamplePool {
+    std::vector<T*> bins[MAX_CURVE_NUM+1];
+    size_t retained;
+    SamplePool() : retained(0) {}
+    ~SamplePool() { for (auto& bin:bins) for (auto item:bin) delete item; }
+    static std::shared_ptr<T> acquire(size_t n) {
+        static std::shared_ptr<SamplePool> owner=std::make_shared<SamplePool>();
+        std::weak_ptr<SamplePool> weak=owner;
+        auto& bin=owner->bins[n];
+        T* p;
+        if (bin.empty()) p=new T(n);
+        else { p=bin.back(); bin.pop_back(); --owner->retained; }
+        return std::shared_ptr<T>(p,[weak,n](T* item) {
+            auto pool=weak.lock();
+            if (pool && pool->retained<1024 && pool->bins[n].size()<128) {
+                try { pool->bins[n].push_back(item); ++pool->retained; return; }
+                catch (const std::bad_alloc&) {}
+            }
+            delete item;
+        });
+    }
+};
+}
 
-		int size = eValue.mCurveLine.pointNum;
-
-		curvePoint* lastPoint = nullptr;
-		for(int i=0;i< size; ++i){
-			if (i < MAX_CURVE_NUM) {
-				auto data = &eValue.mCurveLine.points[i];
-				float zz = data->z;
-				//pValue.curvePoints.push_back(std::move(Vec2(data.x, data.y - zz + CCRANDOM_0_1() * 2 * zz)));
-
-				pValue.mCurveLine.pointNum++;
-				auto pPoint = &pValue.mCurveLine.points[i];
-				pPoint->x = data->x;
-				pPoint->y = data->y - zz + CCRANDOM_0_1() * 2 * zz;
-				pPoint->z = zz;
-
-				if (lastPoint) {
-					pPoint->k = (data->y - lastPoint->y) / (data->x - lastPoint->x);
-					//pPoint->b = zz;
-				}
-
-				lastPoint = pPoint;
-			}
-		}
-
-		// 
-
-		/*pValue.curvePointFirstPoint = &pValue.curvePoints[0];
-		pValue.curvePointSize = pValue.curvePoints.size();
-		pValue.curveLeftPointX = pValue.curvePoints[0].x;
-		pValue.curveRightPointX = pValue.curvePoints[pValue.curvePoints.size()-1].x;*/
-
-	}
-	else {
-
-	}
+void UpdateHelper::setParticleVarietyValue(particleVarietyValue& out, emitterVarietyValue& value, float) {
+    const curveLine& line = value.mCurveLine;
+    int n = (std::min)(line.pointNum, MAX_CURVE_NUM);
+    if (n < 2) { out.resetData(); return; }
+    bool shared = true, match = value.compiled && value.compiled->size() == n;
+    for (int i=0; i<n; ++i) {
+        const curvePoint& key = line.points[i];
+        if (key.z != 0) { shared = false; break; }
+        if (match && ((*value.compiled)[i].x != key.x || (*value.compiled)[i].y != key.y)) match = false;
+    }
+    out.pType = particlePropertyType::curve;
+    out.offset = 0;
+    if (shared && match) { out.samples = value.compiled; return; }
+    auto points = shared ? std::make_shared<Samples>(n) : SamplePool<Samples>::acquire(n);
+    for (int i=0; i<n; ++i) {
+        const curvePoint& key = line.points[i];
+        Sample& p = (*points)[i];
+        p.x = key.x;
+        p.y = key.y + (key.z ? (CCRANDOM_0_1()*2-1)*key.z : 0);
+        p.slope = 0;
+        if (i && p.x > (*points)[i-1].x)
+            p.slope = (p.y - (*points)[i-1].y) / (p.x - (*points)[i-1].x);
+    }
+    if (shared) value.compiled = points;
+    out.samples = points;
 }
 
 ///////////////--------------------------
@@ -462,7 +466,7 @@ Color3B UpdateHelper::getValueFromEmitterVarietyColorValue(emitterColorValue& va
 	else if (value.pType == emitterPropertyType::curve) {
 		// 当前的时间
 		float nowTimeInDuration = firePro._elapsed;
-		float inDurationX = nowTimeInDuration / firePro._duration;
+		float inDurationX = (std::max)(0.0f, nowTimeInDuration) / (std::max)(firePro._duration, 1e-8f);
 
 		if (value.curveColors.size() > 0) {
 			std::vector<colorCurvePoint> curveColorsTem;
@@ -483,7 +487,7 @@ Color3B UpdateHelper::getValueFromEmitterVarietyColorValue(emitterColorValue& va
 			curveColorsTem.push_back(rightColorPoint);
 
 			int curveColorSize = curveColorsTem.size();
-			for (int i = 0; i < curveColorSize; ++i) {
+			for (int i = 1; i < curveColorSize; ++i) {
 				if (inDurationX < curveColorsTem[i].x) {
 					float leftX = curveColorsTem[i - 1].x;
 					float rightX = curveColorsTem[i].x;
@@ -524,62 +528,29 @@ Color3B UpdateHelper::getValueFromEmitterVarietyColorValue(emitterColorValue& va
 }
 
 // 设置粒子生命周期内的 颜色 属性
-void UpdateHelper::setParticleVarietyColorValue(particleColorValue &pValue, emitterColorValue &eValue, float pLife) {
-	
-	if (eValue.pType == emitterPropertyType::curve)
-	{
-		pValue.pType = particlePropertyType::curve;
-		pValue.curveLine.pointNum = 0;
-		//pValue.curveColors.clear();
-		//
-//#if (CC_TARGET_PLATFORM != CC_PLATFORM_ANDROID) && (CC_TARGET_PLATFORM != CC_PLATFORM_IOS)
-//		pValue.curveColors.swap(std::vector<colorCurvePoint>());
-//#else
-//		pValue.curveColors.shrink_to_fit();
-//#endif
-
-		/*colorCurvePoint* itor = &eValue.curveColors[0];
-		int size = eValue.curveColors.size();
-		int index = 0;
-		for (itor; index < size; ++itor) {
-			colorCurvePoint colorPoint;
-			colorPoint.x = itor->x;
-			colorPoint.colorY = itor->colorY;
-			colorPoint.colorRand = itor->colorRand;
-
-			pValue.curveColors.push_back(std::move( colorPoint) );
-
-			++index;
-		}
-
-		pValue.isSetRealColorY = false;
-
-		pValue.curveColorsFirstPtr = &pValue.curveColors[0];
-		pValue.curveColorsSize = pValue.curveColors.size();
-		pValue.curveLeftPointX = pValue.curveColors[0].x;
-		pValue.curveRightPointX = pValue.curveColors[pValue.curveColorsSize -1].x;*/
-
-		colorCurvePoint* itor = &eValue.curveColors[0];
-		int size = eValue.curveColors.size();
-		for (int i = 0; i < size; ++i, itor++) {
-			
-			if (i < MAX_CURVE_NUM) {
-				auto pointPtr = &pValue.curveLine.points[i];
-				pointPtr->x = itor->x;
-				pointPtr->colorY = itor->colorY;
-				pointPtr->colorRand = itor->colorRand;
-				pointPtr->realColorY.r = pointPtr->colorY.r + CCRANDOM_0_1() * 2 * pointPtr->colorRand.x - pointPtr->colorRand.x;
-				pointPtr->realColorY.g = pointPtr->colorY.g + CCRANDOM_0_1() * 2 * pointPtr->colorRand.y - pointPtr->colorRand.y;
-				pointPtr->realColorY.b = pointPtr->colorY.b + CCRANDOM_0_1() * 2 * pointPtr->colorRand.z - pointPtr->colorRand.z;
-
-				pValue.curveLine.pointNum++;
-			}
-		}
-
-	}
-	else {
-
-	}
+void UpdateHelper::setParticleVarietyColorValue(particleColorValue& out, emitterColorValue& value, float) {
+    const size_t n = (std::min)(value.curveColors.size(), size_t(MAX_CURVE_NUM));
+    if (n < 2) { out.resetData(); return; }
+    bool shared = true, match = value.compiled && value.compiled->size() == n;
+    for (size_t i=0; i<n; ++i) {
+        const auto& k = value.curveColors[i];
+        if (k.colorRand.x || k.colorRand.y || k.colorRand.z) { shared=false; break; }
+        if (match && ((*value.compiled)[i].x != k.x || !((*value.compiled)[i].color == k.colorY))) match=false;
+    }
+    out.pType = particlePropertyType::curve;
+    if (shared && match) { out.samples = value.compiled; return; }
+    auto points = shared ? std::make_shared<ColorSamples>(n) : SamplePool<ColorSamples>::acquire(n);
+    auto randomByte = [](float c, float range) -> GLubyte {
+        return (GLubyte)clampf(c + (range ? (CCRANDOM_0_1()*2-1)*range : 0), 0, 255);
+    };
+    for (size_t i=0; i<n; ++i) {
+        const auto& k = value.curveColors[i];
+        auto& p = (*points)[i];
+        p.x = k.x;
+        p.color = Color3B(randomByte(k.colorY.r,k.colorRand.x),randomByte(k.colorY.g,k.colorRand.y),randomByte(k.colorY.b,k.colorRand.z));
+    }
+    if (shared) value.compiled = points;
+    out.samples = points;
 }
 
 void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& firePro, particleProperty* particle) {
@@ -598,7 +569,29 @@ void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& fire
 
 
 	//位置
-	if (firePro._fireArea.fAreaType == fireAreaType::rect) {
+	if (!firePro.fx.mask.empty() && firePro.shape.load(firePro.fx)) {
+        const auto& points=firePro.shape.maskPoints;
+        size_t i=(std::min)(size_t(CCRANDOM_0_1()*points.size()),points.size()-1);
+        particle->startPos=particle->pos=points[i];
+        particle->startToCenterAngle=points[i].getAngle()*180/P_PI;
+    } else if (firePro.fx.pathSeconds>0 && firePro._fireArea.fAreaType==fireAreaType::lines &&
+               firePro._fireArea.linePoints.size()>1) {
+        const auto& path=firePro._fireArea.linePoints;
+        float length=0;
+        for (size_t i=1;i<path.size();++i) length+=path[i].distance(path[i-1]);
+        float distance=firePro.shape.phase*length;
+        particle->pos=path.back();
+        for (size_t i=1;i<path.size();++i) {
+            float segment=path[i].distance(path[i-1]);
+            if (segment>0 && distance<=segment) {
+                particle->pos=path[i-1]+(path[i]-path[i-1])*(distance/segment);
+                break;
+            }
+            distance-=segment;
+        }
+        particle->startPos=particle->pos;
+        particle->startToCenterAngle=particle->pos.getAngle()*180/P_PI;
+    } else if (firePro._fireArea.fAreaType == fireAreaType::rect) {
 
 		float diffX = (firePro._fireArea.outRect.width - firePro._fireArea.inRect.width) / 2;
 		float diffY = (firePro._fireArea.outRect.height - firePro._fireArea.inRect.height) / 2;
@@ -720,7 +713,8 @@ void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& fire
 			}
 
 			float nowLength = 0;
-			int randEdge = 0;  // 1 ~ edgeNum
+			if (allLength <= 0 || disSize == 0) return;
+            int randEdge = 1;  // 1 ~ edgeNum
 			for (int i = 0; i < disSize; ++i) {
 				nowLength += firePro._fireArea.polygonLinesDis[i];
 				if (randVar * 100 <= nowLength / allLength * 100) {
@@ -765,7 +759,7 @@ void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& fire
 			randVar = 0.99f;
 		}
 
-		CCASSERT(firePro._fireArea.linePoints.size() - 1 == firePro._fireArea.lineLinesDis.size(), "init particle , linePoints size - 1 is not equal lineLinesDis size !");
+		if (firePro._fireArea.linePoints.size() != firePro._fireArea.lineLinesDis.size()+1) return;
 
 
 		// 所有线段的总长度
@@ -776,7 +770,8 @@ void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& fire
 		}
 
 		float nowLength = 0;
-		int randEdge = 0;  // 1 ~ edgeNum
+		if (allLength <= 0 || disSize == 0) return;
+            int randEdge = 1;  // 1 ~ edgeNum
 		for (int i = 0; i < disSize; ++i) {
 			nowLength += firePro._fireArea.lineLinesDis[i];
 			if (randVar * 100 <= nowLength / allLength * 100) {
@@ -895,9 +890,7 @@ void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& fire
 			particle->moveAngle.constValue += particle->startToCenterAngle;
 		}
 		else if (particle->moveAngle.pType == particlePropertyType::curve) {
-			for (int i = 0; i < particle->moveAngle.mCurveLine.pointNum; ++i) {
-				particle->moveAngle.mCurveLine.points[i].y += particle->startToCenterAngle;
-			}
+            particle->moveAngle.offset += particle->startToCenterAngle;
 		}
 	}
 
@@ -908,9 +901,7 @@ void UpdateHelper::initParticlePro(ParticleEmitter* father, emitterFirePro& fire
 				particle->moveAngle.constValue -= rotation;
 			}
 			else if (particle->moveAngle.pType == particlePropertyType::curve) {
-				for (int i = 0; i < particle->moveAngle.mCurveLine.pointNum; ++i) {
-					particle->moveAngle.mCurveLine.points[i].y -= rotation;
-				}
+                particle->moveAngle.offset -= rotation;
 			}
 		}
 	}
@@ -1058,10 +1049,14 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 	}
 
 	// 拖尾
-	if (firePro._tailPro.isActive) {
+	if (firePro._tailPro.isActive && !firePro._tailPro.tailName.empty() && firePro._tailPro.fade > 0 &&
+        (firePro._tailPro.tailNode || FileUtils::getInstance()->isFileExist(firePro._tailPro.tailName))) {
 		if (!firePro._tailPro.tailNode) {
 			firePro._tailPro.tailNode = MotionStreak::create(firePro._tailPro.fade, firePro._tailPro.minSeg, firePro._tailPro.stroke, firePro._tailPro.color, firePro._tailPro.tailName);
-			father->runningLayer->addChild(firePro._tailPro.tailNode , father->getLocalZOrder()-1);
+			if (firePro._tailPro.tailNode) {
+                father->runningLayer->addChild(firePro._tailPro.tailNode, father->getLocalZOrder()-1);
+                firePro._tailPro.tailNode->retain();
+            }
 		}
 		else {
 			//firePro._tailPro.tailNode->setPosition(father->getPosition());
@@ -1071,21 +1066,18 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 		}
 	}
 	else {
-		if (firePro._tailPro.tailNode) {
-			if (firePro._tailPro.tailNode->getParent()) {
-				firePro._tailPro.tailNode->removeFromParent();
-				firePro._tailPro.tailNode = nullptr;
-			}
-		}
-	}
+        firePro._tailPro.refreshTailData();
+    }
 
 	//// --- 绘制调试框
 	if (!firePro._debugDrawNode_centerPoint && ParticleEmitter::isUiEditorModel) {
 		firePro._debugDrawNode_centerPoint = DrawNode::create();
+        firePro._debugDrawNode_centerPoint->retain();
 		father->runningLayer->addChild(firePro._debugDrawNode_centerPoint, 600);
 	}
 	if (!firePro._debugDrawNode_fireAreaMode && ParticleEmitter::isUiEditorModel) {
 		firePro._debugDrawNode_fireAreaMode = DrawNode::create();
+        firePro._debugDrawNode_fireAreaMode->retain();
 		father->runningLayer->addChild(firePro._debugDrawNode_fireAreaMode, 600);
 	}
 
@@ -1123,13 +1115,8 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 					firePro._debugDrawNode_fireAreaMode->drawCircle(Vec2(0, 0), firePro.nowFireAreaData.inCircleRadius, 0, 100, false, Color4F(1, 1, 0, 1));
 				}
 				else if (firePro.nowFireAreaData.fAreaType == fireAreaType::polygon) {
-					Vec2* pointVec = new Vec2[100];
-
-					int index = 0;
-					for (int i = 0; i < firePro.nowFireAreaData.polygonPoints.size(); ++i) {
-						pointVec[index] = firePro.nowFireAreaData.polygonPoints[i];
-						index++;
-					}
+                    int index = (int)firePro.nowFireAreaData.polygonPoints.size();
+                    Vec2* pointVec = firePro.nowFireAreaData.polygonPoints.data();
 					if (index > 0) {
 						firePro._debugDrawNode_fireAreaMode->drawPolygon(pointVec, index, Color4F(0, 1, 1, 0), 1, Color4F(1, 0, 0, 1));
 
@@ -1139,7 +1126,7 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 							Vec2 point2 = triangleData.point2;
 							Vec2 point3 = triangleData.point3;
 
-							Vec2* pointVec = new Vec2[3];
+                            Vec2 pointVec[3];
 							pointVec[0] = point1;
 							pointVec[1] = point2;
 							pointVec[2] = point3;
@@ -1150,7 +1137,7 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 				}
 				else if (firePro.nowFireAreaData.fAreaType == fireAreaType::lines) {
 
-					for (int i = 0; i < firePro.nowFireAreaData.linePoints.size() - 1; ++i) {
+					for (int i = 0; i + 1 < firePro.nowFireAreaData.linePoints.size(); ++i) {
 						Vec2 pointA;
 						Vec2 pointB;
 
@@ -1201,10 +1188,18 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 	BlendFunc cbl = { (GLenum)firePro._sourceBlend, (GLenum)firePro._destBlend };
 	cPar.setBlendFunc(cbl);
 
-	float rate = 1.0 / firePro._emissionRate;
+	float density=firePro.fx.lod*(firePro.fx.priority>=3 ? 1.f : ParticleRenderer::quality);
+    if (firePro.muted || (cPar._renderer && cPar._renderer->outside())) density=0;
+    float hz=firePro._emissionRate*density;
+    float rate=hz>0 ? 1.f/hz : FLT_MAX;
+    if (firePro.fx.pathSeconds>0)
+        firePro.shape.phase=fmodf(firePro.shape.phase+dt/firePro.fx.pathSeconds,1.f);
 
 	float particleCount = cPar.getParticleCount();
 	float totalParticles = cPar.getTotalParticles();
+    if (ParticleRenderer::budget && cPar._renderer)
+        totalParticles=float(cPar._renderer->limit(cPar.getTotalParticles()));
+    if (!density) { totalParticles=particleCount; firePro._emitCounter=0; }
 
 	// 创建新的粒子 , + _delayTime 表示延迟发射
 	if (firePro._isDoPreFire && firePro._isDoDelayTime) {
@@ -1219,7 +1214,8 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 		while (particleCount < totalParticles && firePro._emitCounter > rate) {
 			particleProperty* newPar = cPar.addParticle(father, firePro._emitterFileName , firePro._localZorder);
 			
-			this->initParticlePro(father, firePro, newPar);
+			if (!newPar) break;
+            this->initParticlePro(father, firePro, newPar);
 			// 预先设置粒子经过的时间
 			firePro._elapsed += rate;
 			cPar.updateOneParticle(*newPar, dt - rate*createNum, true);
@@ -1238,7 +1234,7 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 	if (!firePro._isDoPreFire) {
 		do {
 			firePro._isDoPreFire = true;
-			if (firePro._preFireDuration <= 0) {
+			if (firePro._preFireDuration <= 0 || hz <= 0) {
 				break;
 			}
 			float rendererUpdateTime = 0;
@@ -1251,7 +1247,7 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 			if (rendererUpdateTime > 0) {
 				float detal = 0;
 				float interval = 0.015;
-				while (rendererUpdateTime > 0) {
+				while (rendererUpdateTime > 0 && particleCount < totalParticles) {
 					// 已经经过的时间增加,以便表现发射器周期的曲线属性
 					float preCreateTime = 0;
 					int createNum = 0;
@@ -1259,7 +1255,8 @@ void UpdateHelper::updateFirePro(ParticleEmitter* father , emitterFirePro& fireP
 					while (detal > rate && particleCount < totalParticles) {
 						//particleProperty* newPar = this->addParticle();
 						particleProperty* newPar = cPar.addParticle(father, firePro._emitterFileName , firePro._localZorder);
-						this->initParticlePro(father, firePro, newPar);
+						if (!newPar) break;
+            this->initParticlePro(father, firePro, newPar);
 						// 预先设置粒子经过的时间
 						detal -= rate;
 						//_renderer->updateOneParticle(newPar, rendererUpdateTime - rate*createNum, false);

@@ -1,0 +1,92 @@
+{
+  "zzWpn_01_prism.par": {
+    "title": "棱镜聚能",
+    "note": "向心光丝，适合挂在蓄力弹或炮口。",
+    "tick": 15
+  },
+  "zzWpn_02_sunrise.par": {
+    "title": "脉冲出膛",
+    "note": "蓝白短闪与前向光锥。",
+    "tick": 3
+  },
+  "zzWpn_03_ray.par": {
+    "title": "极光激光",
+    "note": "轴向流光，沿两端点拉伸。",
+    "tick": 15
+  },
+  "zzWpn_04_ruby.par": {
+    "title": "赤焰激光",
+    "note": "双股红色能流沿中心束交织。",
+    "tick": 15
+  },
+  "zzWpn_05_ribbon.par": {
+    "title": "相位螺旋",
+    "note": "细紫光丝环绕，适合叠加激光或独立拖尾。",
+    "tick": 9
+  },
+  "zzWpn_06_cut.par": {
+    "title": "熔切火花",
+    "note": "沿弹道方向溅射的蓝白切割余光。",
+    "tick": 3
+  },
+  "zzWpn_07_eject.par": {
+    "title": "抛射点火",
+    "note": "发射器喷出短促橙焰和反向火星。",
+    "tick": 3
+  },
+  "zzWpn_08_dart.par": {
+    "title": "钨芯飞弹",
+    "note": "独立导弹外壳与引导灯，弹头朝右。",
+    "tick": 9
+  },
+  "zzWpn_09_jet.par": {
+    "title": "矢量尾焰",
+    "note": "蓝焰推进，后方带有脉动的马赫环。",
+    "tick": 15
+  },
+  "zzWpn_10_comet.par": {
+    "title": "焚星尾迹",
+    "note": "高温碎焰和冷却烟尘，跟随弹道转向。",
+    "tick": 15
+  },
+  "zzWpn_11_inferno.par": {
+    "title": "内爆火球",
+    "note": "高温白芯、翻卷火舌和余烬。",
+    "tick": 6
+  },
+  "zzWpn_12_flak.par": {
+    "title": "破片扇射",
+    "note": "独立的定向动能破片，适合近炸或穿甲。",
+    "tick": 6
+  },
+  "zzWpn_13_pilot.par": {
+    "title": "电离先导",
+    "note": "向外放射的电流先导和电离微粒。",
+    "tick": 3
+  },
+  "zzWpn_14_storm.par": {
+    "title": "雷暴电核",
+    "note": "电弧沿球面游走的独立弹芯。",
+    "tick": 15
+  },
+  "zzWpn_15_arc.par": {
+    "title": "连锁主电弧",
+    "note": "两端定位，多帧变形，带分叉细丝。",
+    "tick": 3
+  },
+  "zzWpn_16_fork.par": {
+    "title": "分叉电网",
+    "note": "宽幅紫色枝状电网，可与主弧叠加。",
+    "tick": 3
+  },
+  "zzWpn_17_spark.par": {
+    "title": "跳跃触点",
+    "note": "落点短闪与环形电晕。",
+    "tick": 3
+  },
+  "zzWpn_18_surge.par": {
+    "title": "电磁脉爆",
+    "note": "冲击前沿、放射电弧和消散的离子尘。",
+    "tick": 6
+  }
+}

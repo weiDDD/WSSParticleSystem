@@ -1,4 +1,4 @@
-#include "shaderSprite.h"
+﻿#include "shaderSprite.h"
 USING_NS_CC;
 
 ShaderSprite::ShaderSprite(){
@@ -122,17 +122,10 @@ void ShaderSprite::onDraw(const Mat4& transform,uint32_t flags){
 	glProgramState->apply(transform);
 
 	// 数组 , 这个必须放到apply的后面那个
-	std::map <std::string, floatVec>::iterator floatVecItor = floatVecArgMap.begin();
-	while (floatVecItor != floatVecArgMap.end()) {
-		std::string argKeyName = floatVecItor->first;
-		floatVec value = (floatVec)floatVecItor->second;
-		GLint loc = glGetUniformLocation(getGLProgram()->getProgram(), argKeyName.c_str()); //glProgramState->getGLProgram()->getUniformLocation(argKeyName);
-
-																							//const float test[5] = { 0.2f,0.4f,0.6f,0.8f,1.0f };
-		glUniform1fv(loc, (GLsizei)value.size, (const GLfloat *)value.vec); // 设置1个float类型的v（代表数组）
-																			//getGLProgram()->setUniformLocationWith1fv(loc , (const GLfloat*)test , (GLsizei)3);  // setUniformLocationWith1fv
-		floatVecItor++;
-	}
+    for (const auto& a : floatVecArgMap)
+        glUniform1fv(glGetUniformLocation(getGLProgram()->getProgram(),a.first.c_str()),a.second.size(),a.second.data());
+    for (const auto& a : intVecArgMap)
+        glUniform1iv(glGetUniformLocation(getGLProgram()->getProgram(),a.first.c_str()),a.second.size(),a.second.data());
 
 	///设置混合模式
 	GL::blendFunc(_blendFunc.src,_blendFunc.dst);
@@ -245,84 +238,28 @@ void ShaderSprite::setVec4Arg(std::string argKeyName, Vec4 value){
 	}
 }
 
-void ShaderSprite::setIntVecArg(std::string argKeyName, const int* ptr, ssize_t size) {
-	std::map<std::string, intVec>::iterator itor = intVecArgMap.find(argKeyName);
-	///没有找到则新增,有则修改
-	if (itor == intVecArgMap.end()) {
-		intVecArgMap.insert(std::make_pair(argKeyName, intVec(ptr, size)));
-	}
-	else {
-		itor->second = intVec(ptr, size);
-	}
+void ShaderSprite::setIntVecArg(std::string key, const int* ptr, ssize_t n) {
+    if (ptr && n>0) { intVecArgMap[key].assign(ptr,ptr+n);  }
+    else intVecArgMap.erase(key);
 }
 
-void ShaderSprite::setIntVecArgLua(std::string argKeyName, const cocos2d::ValueVector &ptr, ssize_t size) {
-	std::map<std::string, intVec>::iterator itor = intVecArgMap.find(argKeyName);
-	///没有找到则新增,有则修改
-	//const float* fPtr = (const float*)ptr;
-	const ssize_t s = size;
-	static int *iVec = new int(s);
-	auto vecitor = ptr.begin();
-	int index = 0;
-	while (vecitor != ptr.end())
-	{
-		iVec[index] = float(ptr.at(index).asInt());
-		index++;
-		vecitor++;
-	}
-
-	if (itor == intVecArgMap.end()) {
-		intVecArgMap.insert(std::make_pair(argKeyName, intVec(&iVec[0], size)));
-	}
-	else {
-		itor->second = intVec(&iVec[0], size);
-	}
-
+void ShaderSprite::setFloatVecArg(std::string key, float* ptr, ssize_t n) {
+    if (ptr && n>0) { floatVecArgMap[key].assign(ptr,ptr+n);  }
+    else floatVecArgMap.erase(key);
 }
 
-// 
-void ShaderSprite::setFloatVecArg(std::string argKeyName, float* ptr, ssize_t size) {
-	std::map<std::string, floatVec>::iterator itor = floatVecArgMap.find(argKeyName);
-	///没有找到则新增,有则修改
-	float* fPtr = (float*)ptr;
-	if (itor == floatVecArgMap.end()) {
-		floatVecArgMap.insert(std::make_pair(argKeyName, floatVec(fPtr,size)));
-	}
-	else {
-		itor->second = floatVec(fPtr, size);
-	}
-
+void ShaderSprite::setIntVecArgLua(std::string key,const ValueVector& values,ssize_t n) {
+    intVec data;
+    for (ssize_t i=0;i<n && size_t(i)<values.size();++i) data.push_back(values[i].asInt());
+    setIntVecArg(key,data.data(),data.size());
 }
 
-void ShaderSprite::setFloatVecArgLua(std::string argKeyName, const cocos2d::ValueVector &ptr, ssize_t size) {
-	std::map<std::string, floatVec>::iterator itor = floatVecArgMap.find(argKeyName);
-	///没有找到则新增,有则修改
-	//const float* fPtr = (const float*)ptr;
-	const ssize_t s = size;
-	float *fVec = (float*)malloc(s * sizeof(float));
-	auto vecitor = ptr.begin();
-	int index = 0;
-	while (vecitor != ptr.end())
-	{
-		fVec[index] = float(ptr.at(index).asDouble());
-		index++;
-		vecitor++;
-	}
-
-	//floatVec value = floatVec(fVec, size);
-	if (itor == floatVecArgMap.end()) {
-		floatVecArgMap.insert(std::make_pair(argKeyName, floatVec(fVec, size)));
-	}
-	else {
-		itor->second = floatVec(fVec, size);
-	}
-
-	free(fVec);
+void ShaderSprite::setFloatVecArgLua(std::string key,const ValueVector& values,ssize_t n) {
+    floatVec data;
+    for (ssize_t i=0;i<n && size_t(i)<values.size();++i) data.push_back((float)values[i].asDouble());
+    setFloatVecArg(key,data.data(),data.size());
 }
 
-
-
-////哦，好像没用
 void ShaderSprite::clearAllArgMap(){
 	floatArgMap.clear();    
 	intArgMap.clear();

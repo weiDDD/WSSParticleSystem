@@ -13,13 +13,13 @@ const float spaceNum = 10.0;
 float getSpaceXY(float xy){
 	float space = 1.0 / spaceNum;
 	
-	int num = int(xy / space);
+	float num = floor(xy / space);
 	float xyStart = num * space;
 	float xyEnd = (num + 1.0) * space;
 	if(xyEnd > 1.0){
 		xyEnd = 1.0;
 	}
-	int randomNum_xy = mod((num * 13 + 7) , 100);
+	float randomNum_xy = mod(num * 13.0 + 7.0, 100.0);
 	float tar_xy = xyStart + (randomNum_xy / 100.0) * (xyEnd - xyStart);
 	
 	return tar_xy;

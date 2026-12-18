@@ -8,6 +8,9 @@
     <ClCompile Include="..\Classes\ParticleEmitter.cpp" />
     <ClCompile Include="..\Classes\ParticleRenderer.cpp" />
     <ClCompile Include="..\Classes\ParticleUiView.cpp" />
+    <ClCompile Include="..\Classes\ParticleCurves.cpp" />
+    <ClCompile Include="..\Classes\ParticleProperties.cpp" />
+    <ClCompile Include="..\Classes\ParticleDocuments.cpp" />
     <ClCompile Include="..\Classes\shaderSprite.cpp" />
     <ClCompile Include="..\Classes\UpdateHelper.cpp" />
     <ClCompile Include="main.cpp" />
@@ -19,6 +22,8 @@
     <ClInclude Include="..\Classes\HelloWorldScene.h" />
     <ClInclude Include="..\Classes\ParticleEmitter.h" />
     <ClInclude Include="..\Classes\ParticleRenderer.h" />
+    <ClInclude Include="..\Classes\EditorHistory.h" />
+    <ClInclude Include="..\Classes\ParticleInstances.inl" />
     <ClInclude Include="..\Classes\ParticleUiView.h" />
     <ClInclude Include="..\Classes\shaderSprite.h" />
     <ClInclude Include="..\Classes\UpdateHelper.h" />

@@ -1,4 +1,4 @@
-/*
+﻿/*
 wss 17/4/19
 
 粒子系统中的发射器
@@ -61,6 +61,7 @@ static int getBlendTypeByInt(int i) {
 	else if (i == 10) {
 		return GL_SRC_ALPHA_SATURATE;
 	}
+	return GL_SRC_ALPHA;
 }
 static int getIntByBlendType(int i) {
 	if (i == GL_ZERO) {
@@ -96,6 +97,7 @@ static int getIntByBlendType(int i) {
 	else if (i == GL_SRC_ALPHA_SATURATE) {
 		return 10;
 	}
+	return 6;
 }
 
 // 发射器 的 属性值的类型
@@ -132,9 +134,9 @@ struct emitterVarietyValue {
 	}
 
 	//写数据到json文件中
-	void writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
+	void writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
 	// 从json文件中读数据
-	void readJsonData(m_rapidjson::Document& doc, char* nameKey);
+	void readJsonData(m_rapidjson::Value& doc, char* nameKey);
 
 	// 值得类型
 	emitterPropertyType pType;
@@ -150,6 +152,7 @@ struct emitterVarietyValue {
 	//std::vector<Vec3> curvePoints;
 
 	curveLine mCurveLine;
+    std::shared_ptr<const Samples> compiled;
 
 	// 是否给KB赋值了,曲线点改变时，这个值为 false
 	//bool isSetCurveKB;
@@ -224,9 +227,9 @@ struct varietyFireAreaValue {
 	// 设置线段的距离
 	void setPolygonAndLineAreaLineDis();
 	// 将自身数据写到json文件中
-	void writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
+	void writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
 	// 从json文件中读数据
-	void readJsonData(m_rapidjson::Document& doc, char* nameKey);
+	void readJsonData(m_rapidjson::Value& doc, char* nameKey);
 
 
 	fireAreaType fAreaType;
@@ -267,9 +270,9 @@ struct emitterColorValue {
 	}
 
 	// 写数据到json文件中
-	void writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
+	void writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
 	// 从json文件中读数据
-	void readJsonData(m_rapidjson::Document& doc, char* nameKey);
+	void readJsonData(m_rapidjson::Value& doc, char* nameKey);
 
 	// 值得类型
 	emitterPropertyType pType;
@@ -282,6 +285,7 @@ struct emitterColorValue {
 	std::vector<Color3B> constColors;
 	// 颜色条,横坐标为发射周期 或 粒子生命周期,Y为对应时刻的颜色值
 	std::vector<colorCurvePoint> curveColors;
+    std::shared_ptr<const ColorSamples> compiled;
 };
 
 
@@ -309,9 +313,9 @@ struct tailPro {
 	MotionStreak* tailNode;
 
 	// 写数据到json文件中
-	void writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
+	void writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator, char* nameKey);
 	// 从json文件中读数据
-	void readJsonData(m_rapidjson::Document& doc, char* nameKey);
+	void readJsonData(m_rapidjson::Value& doc, char* nameKey);
 
 	// 是否启用
 	bool isActive;
@@ -333,9 +337,12 @@ enum parType {
 
 //// 发射数据
 struct emitterFirePro {
+    Effects fx;
+    SpawnShape shape;
+    bool muted=false;
 	emitterFirePro() {
 		nowTexName = "";
-		nowMaxParticleNum = 0;
+		nowMaxParticleNum = -1;
 		nowPositionType = positionType::positionTypeNone;
 
 		_isLockRotationToMoveAngle = false;
@@ -353,7 +360,7 @@ struct emitterFirePro {
 		_debugDrawNode_fireAreaMode = nullptr;
 
 		nowTexName = "";
-		nowMaxParticleNum = 0;
+		nowMaxParticleNum = -1;
 
 		_texName = "";
 		_renderMode = renderMode::TRIANGLES;
@@ -372,46 +379,39 @@ struct emitterFirePro {
 		vshName = "";
 		fshName = "";
 	}
-	~emitterFirePro() {
-		/*if (_debugDrawNode_centerPoint) {
-			if (_debugDrawNode_centerPoint->getParent()) {
-				_debugDrawNode_centerPoint->removeFromParent();
-				_debugDrawNode_centerPoint = nullptr;
-			}
-		}
-		if (_debugDrawNode_fireAreaMode) {
-			if (_debugDrawNode_fireAreaMode->getParent()) {
-				_debugDrawNode_fireAreaMode->removeFromParent();
-				_debugDrawNode_fireAreaMode = nullptr;
-			}
-		}*/
-	}
+    ~emitterFirePro() {
+        _tailPro.refreshTailData();
+        if (_debugDrawNode_centerPoint) {
+            _debugDrawNode_centerPoint->removeFromParent();
+            _debugDrawNode_centerPoint->release();
+        }
+        if (_debugDrawNode_fireAreaMode) {
+            _debugDrawNode_fireAreaMode->removeFromParent();
+            _debugDrawNode_fireAreaMode->release();
+        }
+    }
 
 	void stopFirePro() {
 
 	}
 
 	void resetData() {
+        shape.reset();
 		nowTexName = "";
-		nowMaxParticleNum = 0;
+		nowMaxParticleNum = -1;
 		nowPositionType = positionType::positionTypeNone;
 		_isActive = true;
 		_emitCounter = 0;
 		_elapsed = 0;
 		_isDoPreFire = false;
 		_isDoDelayTime = false;
-		if (_tailPro.tailNode) {
-			if (_tailPro.tailNode->getParent()) {
-				_tailPro.tailNode->removeFromParent();
-				_tailPro.tailNode = nullptr;
-			}
-		}
+        _tailPro.refreshTailData();
 	}
 
 	// 写数据到json文件
-	bool writeJsonData(m_rapidjson::Document& object, m_rapidjson::Document::AllocatorType& allocator);
+	bool writeJsonData(m_rapidjson::Value& object, m_rapidjson::Document::AllocatorType& allocator);
 	// 从json文件中读数据
-	void readJsonData(m_rapidjson::Document& doc);
+	void readJsonData(m_rapidjson::Value& doc);
 
 	// ----- debug  drawNode
 	DrawNode* _debugDrawNode_centerPoint;
@@ -571,6 +571,7 @@ struct emitterFirePro {
 
 // 子发射器结构体
 struct emitterPar {
+    std::string source;
 	emitterPar() {
 		par = nullptr;
 	}
@@ -691,9 +692,7 @@ class ParticleEmitter : public Node
 		static ParticleEmitter* create();
 		static ParticleEmitter* create(bool isInstance);
 
-		// 搞一个静态的 firePro 发射属性存储器
-		static int fireProCacheSize;
-		static std::map<std::string, std::vector<std::vector<emitterFirePro*>* >> fireProVecCache;
+
 
 		ParticleEmitter* createEmitter();
 
@@ -719,11 +718,14 @@ class ParticleEmitter : public Node
 
 		// 
 		void readJsonDataFromFile(std::string filename);
+        const std::string& resourceFolder() const { return folder.empty() ? sourcePath : folder; }
+        void setResourceFolder(const std::string& value) { folder=value; }
 
 		// getset
 		bool getIsActive() { return _isActive; }
 
 		emitterFirePro* getFireProById(int id) {
+            if (!fireProVec) return nullptr;
 			auto itor = fireProVec->begin();
 			while (itor != fireProVec->end()) {
 				if ((*itor)->_id == id) {
@@ -734,6 +736,7 @@ class ParticleEmitter : public Node
 			return nullptr;
 		}
 		emitterFirePro* getFirstFirePro() {
+            if (!fireProVec) return nullptr;
 			auto itor = fireProVec->begin();
 			while (itor != fireProVec->end()) {
 				return (*itor);
@@ -751,6 +754,14 @@ class ParticleEmitter : public Node
 		static bool isUseDrawNode;
 
 		childrenPar* getChildrenParById(int id);
+        std::shared_ptr<EventQueue> eventQueue;
+        void configureLayer(emitterFirePro& f,ParticleRenderer* renderer);
+        float previewSpeed=1, previewTime=0, updateMs=0;
+        bool previewPaused=false, monitor=false;
+        void simulate(float dt);
+        void stepPreview(float dt);
+        void seekPreview(float seconds);
+
 
 		void setChildrenParNewId(int oldid, int newid);
 
@@ -795,6 +806,7 @@ class ParticleEmitter : public Node
 		}
 	private:
 		std::string fileName;
+        std::string folder;
 
 		// 是否在发射完后自动死亡
 		bool _isAutoRemoveOnFinish;

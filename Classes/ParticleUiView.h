@@ -13,6 +13,7 @@
 #include <iostream>
 #include <Windows.h>
 #include "shaderSprite.h"
+#include "EditorHistory.h"
 
 using namespace std;
 using namespace pp;
@@ -81,6 +82,7 @@ enum singleProType {
 static std::string singleProTypeString[32] = {"none","生命","速度","加速度","移动角度","角速度","重力X","重力Y","大小","旋转角度","旋转速度","倾斜角X","倾斜角X速度","倾斜角Y","倾斜角Y速度","不透明度","颜色",
 												"速度","加速度","移动角度","角速度","重力X","重力Y","大小","旋转角度","旋转速度","倾斜角X","倾斜角X速度","倾斜角Y","倾斜角Y速度","不透明度","颜色" };
 
+class EditorTools;
 class ParticleUiView : public Layer, public extension::EditBoxDelegate
 {
 public:
@@ -93,6 +95,35 @@ public:
 	virtual void update(float dt);
 
 	void initUi();
+    void installHistory();
+    void commitEdit();
+    void stepHistory(bool redo);
+    bool openDocument(const std::string& path);
+    void restoreDocument(m_rapidjson::Document& doc, int selected);
+    bool saveDocument();
+    bool confirmSwitch();
+    bool switchDocument(const std::string& path);
+    void markSaved();
+    void autosave(float dt);
+    bool recover(const std::string& path);
+    bool dirty=false;
+    std::string savedText, recoveryPath, lastBackup;
+    float backupClock=0;
+    EditorTools* tools=nullptr;
+    void installTools();
+    void removeTools();
+    void tickTools(float dt);
+    void toggleTools();
+    void syncTools();
+    void onEnter() override;
+    void onExit() override;
+    friend class EditorTools;
+    EditorHistory history;
+    cocos2d::EventListenerTouchOneByOne* historyTouch = nullptr;
+    bool pendingEdit = false;
+    bool editingText = false;
+    bool ctrlDown = false;
+    bool shiftDown = false;
 
 	// 组合粒子面板
 	void initMoreParPanel();

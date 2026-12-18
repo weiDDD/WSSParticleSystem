@@ -1,6 +1,7 @@
-#include "ParticleRenderer.h"
+﻿#include "ParticleRenderer.h"
 #include "ParticleEmitter.h"
 #include "UpdateHelper.h"
+#include "ParticleInstances.inl"
 using namespace pp;
 
 #define mSin(x) UpdateHelper::getSinCacheValue(x)
@@ -11,170 +12,53 @@ using namespace pp;
 
 #define eps 1e-10
 
-// 渲染是否由本类来渲染，TRUE 就是本类来渲染, false交给cocos
-static bool render_by_this_class = true;
-
-static size_t vec2xOffset = offsetof(Vec2 , x);
-static size_t vec2yOffset = offsetof(Vec2, y);
-
-void particleVarietyValue::refreshPointer() {
-	/*if (curveKB.size() > 0) {
-		curveKbFirstPoint = &curveKB[0];
-	}
-	if (curvePoints.size() > 0) {
-		curvePointFirstPoint = &curvePoints[0];
-	}*/
+namespace {
+const int kIndexLimit = 65536 / 4;
+float wrapTime(float t, float first, float last) {
+    t = clampf(t, 0, 100);
+    return t > last && last > first ? first + fmodf(t-last, last-first) : t;
+}
 }
 
-void particleVarietyValue::resetData() {
-	
+#include "ParticleSimulation.inl"
+
+float particleVarietyValue::getParticleVarietyValue(float t) {
+    if (pType != particlePropertyType::curve) return constValue;
+    const Samples* keys = samples.get();
+    const size_t n = keys ? keys->count : 0;
+    if (!n) return constValue;
+    const auto* v = keys->points;
+    if (t < 0 || t > 100 || t > v[n-1].x) t = wrapTime(t, v[0].x, v[n-1].x);
+    if (t < v[0].x) return constValue;
+    for (size_t i=1; i<n; ++i)
+        if (t < v[i].x) return v[i-1].y + (t-v[i-1].x)*v[i].slope + offset;
+    return v[n-1].y + offset;
 }
 
-float particleVarietyValue::getParticleVarietyValue(float nowTime) {
-	if (pType == 1) { // particlePropertyType::constValue
-		return constValue;
-	}
-	else if (pType == particlePropertyType::curve) {
-		// 曲线数据
-
-		//if (!isSetCurveKB) {
-		//	isSetCurveKB = true;
-
-		//	int kbSize = curveKB.size();
-		//	if (kbSize <= 0) {
-
-		//		for (int i = 0; i < curvePointSize - 1; ++i) {
-		//			Vec2 left = curvePoints[i];
-		//			Vec2 right = curvePoints[i + 1];
-
-		//			float k = (right.y - left.y) / ((right.x - left.x));
-		//			float b = 0;//left.y - k * left.x;
-
-		//			curveKB.emplace_back(Vec2(k, b));
-		//			++kbSize;
-		//		}
-		//	}
-		//	
-		//	if (kbSize > 0) {
-		//		curveKbFirstPoint = &curveKB[0];
-		//	}
-		//	
-		//}
-
-		// 当前的时间
-		nowTime = (nowTime < 0) ? 0 : nowTime;
-		nowTime = (nowTime > 100) ? 100 : nowTime;
-
-		int curveLeftPointX = mCurveLine.points[0].x;
-		int curveRightPointX = mCurveLine.points[mCurveLine.pointNum - 1].x;
-
-		//获取曲线数据，如果当前时间百分比 小于最左边的 那么 返回 constAndDelta 的数据；如果大于了最右边的 那么 返回 (n - right) % (right - left)
-		if (nowTime < curveLeftPointX) {
-			return constValue;
-		}
-		else {
-			float realNowTime = nowTime;
-			if (nowTime > curveRightPointX) {
-				//如果大于了最右边的
-				realNowTime = int(nowTime - curveRightPointX) % int(curveRightPointX - curveLeftPointX) + curveLeftPointX;
-			}
-
-
-			for (int i = 1; i < mCurveLine.pointNum; ++i) {
-				auto lastPoint = &mCurveLine.points[i - 1];
-				if (realNowTime < mCurveLine.points[i].x) {
-					
-					return (realNowTime - lastPoint->x) * mCurveLine.points[i].k + lastPoint->y;
-				}
-			}
-			
-		}
-	}
-	return 0;
+Color3B particleColorValue::getParticleVarietyValue(float t) {
+    if (pType != particlePropertyType::curve) return constColor;
+    const ColorSamples* keys = samples.get();
+    const size_t n = keys ? keys->count : 0;
+    if (!n) return constColor;
+    const auto* v = keys->points;
+    if (t < 0 || t > 100 || t > v[n-1].x) t = wrapTime(t, v[0].x, v[n-1].x);
+    if (t < v[0].x) return constColor;
+    for (size_t i=1; i<n; ++i) {
+        if (t >= v[i].x || v[i].x <= v[i-1].x) continue;
+        const Color3B& a=v[i-1].color;
+        const Color3B& b=v[i].color;
+        float k=(t-v[i-1].x)/(v[i].x-v[i-1].x);
+        return Color3B(a.r+k*(b.r-a.r),a.g+k*(b.g-a.g),a.b+k*(b.b-a.b));
+    }
+    return v[n-1].color;
 }
 
-
-void particleColorValue::refreshPointer() {
-	//if (curveColors.size() > 0) {
-	//	curveColorsFirstPtr = &curveColors[0];
-	//}
-}
-
-void particleColorValue::resetData() {
-
-}
-
-Color3B particleColorValue::getParticleVarietyValue(float nowTime) {
-	if (pType == particlePropertyType::constValue) {
-
-		return constColor;
-	}
-	else if (pType == particlePropertyType::curve) {
-
-		// 曲线数据
-		/*if (!isSetRealColorY) {
-			int size = curveColors.size();
-			for (int i = 0; i < size; ++i) {
-				colorCurvePoint* curveColor = &curveColors[i];
-				curveColor->realColorY.r = curveColor->colorY.r + CCRANDOM_0_1() * 2 * curveColor->colorRand.x - curveColor->colorRand.x;
-				curveColor->realColorY.g = curveColor->colorY.g + CCRANDOM_0_1() * 2 * curveColor->colorRand.y - curveColor->colorRand.y;
-				curveColor->realColorY.b = curveColor->colorY.b + CCRANDOM_0_1() * 2 * curveColor->colorRand.z - curveColor->colorRand.z;
-			}
-
-			isSetRealColorY = true;
-		}*/
-
-		// 当前的时间
-		//float nowTime = (p.live - p.timeToLive) / p.live * 100;  // 当前经过的时间 在全部总生命中的百分比
-		nowTime = (nowTime < 0) ? 0 : nowTime;
-		nowTime = (nowTime > 100) ? 100 : nowTime;
-
-		//获取曲线数据，如果当前时间百分比 小于最左边的 那么 返回 constAndDelta 的数据；如果大于了最右边的 那么 返回 (n - right) % (right - left)
-		//float leftX = curveColors[0].x;
-
-		float curveLeftPointX = curveLine.points[0].x;
-		float curveRightPointX = curveLine.points[curveLine.pointNum - 1].x;
-
-		if (nowTime < curveLeftPointX) {
-			return constColor;
-		}
-		else {
-			float realNowTime = nowTime;
-			if (nowTime > curveRightPointX) {
-				//如果大于了最右边的
-				realNowTime = int(nowTime - curveRightPointX) % int(curveRightPointX - curveLeftPointX) + curveLeftPointX;
-			}
-
-			for (int i = 1; i < curveLine.pointNum; ++i) {
-				auto lastPoint = &curveLine.points[i - 1];
-				auto nowPoint = &curveLine.points[i];
-				if (realNowTime < nowPoint->x) {
-					float leftPosX = lastPoint->x;
-					Color3B leftColor = lastPoint->realColorY;
-					Color3B rightColor = nowPoint->realColorY;
-
-					float precent = (realNowTime - leftPosX) / (nowPoint->x - leftPosX);
-					return Color3B(leftColor.r + precent * (rightColor.r - leftColor.r), leftColor.g + precent * (rightColor.g - leftColor.g), leftColor.b + precent * (rightColor.b - leftColor.b));
-
-				}
-			}
-
-		}
-		return Color3B::WHITE;
-	}
-	else {
-		return Color3B::WHITE;
-	}
-}
-
-
-/////////////////////////////////////////////////////////////////////////////////////////////////
-int ParticleRenderer::maxCacheSize = 1000;
+int ParticleRenderer::maxCacheSize = 32;
 int ParticleRenderer::cacheSize = 0;
 std::vector<ParticleRenderer*> ParticleRenderer::renderCache(maxCacheSize, nullptr);
 
 ParticleRenderer* ParticleRenderer::popRenderFromCache(int totalParticles) {
-	// 最好找到等于的
+    if (!cacheSize) return nullptr;
 	for (int i = 0; i < ParticleRenderer::cacheSize; i++) {
 		auto render = ParticleRenderer::renderCache[i];
 		if (render->getAllocatedParticles() == totalParticles) {
@@ -219,7 +103,7 @@ ParticleRenderer::ParticleRenderer()
 , _quads(nullptr)
 , _indices(nullptr)
 , _particleIdxList(nullptr)
-, _VAOname(0)
+
 , _totalParticles(0)
 , _allocatedParticles(0)
 , _particleCount(0)
@@ -234,7 +118,8 @@ ParticleRenderer::ParticleRenderer()
 , _isSetCacheTransform(false)
 , _isSetShaderArg(false)
 {
-	_positionType = positionType::RELATIVE;
+	activeRenderers().push_back(this);
+    _positionType = positionType::RELATIVE;
 	isFlowCircleRadius = false;
 	flowCircleRadiusFireProId = 0;
 	// Clear the memory
@@ -243,17 +128,19 @@ ParticleRenderer::ParticleRenderer()
 	
 }
 ParticleRenderer::~ParticleRenderer() {
-	CC_SAFE_FREE(_quads);
-	CC_SAFE_FREE(_indices);
-	glDeleteBuffers(2, &_buffersVBO[0]);
-	if (Configuration::getInstance()->supportsShareableVAO())
-	{
-		glDeleteBuffers(1,&_VAOname);
-		GL::bindVAO(0);
-	}
-	CC_SAFE_RELEASE(_texture);
-	CC_SAFE_FREE(_particles);
-	CC_SAFE_FREE(_particleIdxList);
+    auto& registry=activeRenderers();
+    registry.erase(std::remove(registry.begin(),registry.end(),this),registry.end());
+    CC_SAFE_RELEASE(curveProgram);
+    if (curveTex) GL::deleteTexture(curveTex);
+    CC_SAFE_RELEASE(gpuProgram);
+    if (corners) glDeleteBuffers(1,&corners);
+    delete[] _quads;
+    delete[] _indices;
+    delete[] _particles;
+    delete[] _particleIdxList;
+    if (_buffersVBO[0]) glDeleteBuffers(2, _buffersVBO);
+    CC_SAFE_RELEASE(_texture);
+    CC_SAFE_RELEASE(texture);
 }
 
 ParticleRenderer* ParticleRenderer::create() {
@@ -266,46 +153,31 @@ ParticleRenderer* ParticleRenderer::create() {
 	return render;
 }
 
-void ParticleRenderer::onEnter() {
-	Node::onEnter();
-	
-	//this->setSecondTex("dog.png");
+void ParticleRenderer::onEnter() { Node::onEnter(); }
+void ParticleRenderer::onExit() { Node::onExit(); }
 
-	//this->setShaderFile("gray.vsh", "gray.fsh");
-
-	//this->setShaderFile("shader/drawEdge.vsh", "shader/drawEdge.fsh");
-	//this->setFloatArg("outlineSize", 0.03);
-	//this->setVec3Arg("outlineColor", Vec3(1.0, 0.0, 0.0));
-	
-	/*this->setShaderFile("drawEdge.vsh", "drawEdge.fsh");
-	this->setFloatArg("outlineSize", 0.03);
-	this->setVec3Arg("outlineColor", Vec3(1,0,0));
-	this->setFloatArg("circleLightAngle", 0);*/
-
-	
-	//this->scheduleUpdate();
+void ParticleRenderer::recycle(ParticleRenderer* render) {
+    // Limit retained capacity as well as object count. Never pool a large preview.
+    int slots = render->_allocatedParticles;
+    for (int i=0; i<cacheSize; ++i) slots += renderCache[i]->_allocatedParticles;
+    if (cacheSize >= maxCacheSize || cacheSize >= (int)renderCache.size() || slots > 16384) {
+        render->release();
+        return;
+    }
+    render->clearData();
+    renderCache[cacheSize++] = render;
 }
 
-void ParticleRenderer::onExit() {
-	Node::onExit();
-
+void ParticleRenderer::purgeCache() {
+    while (cacheSize) {
+        --cacheSize;
+        CC_SAFE_RELEASE_NULL(renderCache[cacheSize]);
+    }
 }
 
 void ParticleRenderer::cleanup() {
-	Node::cleanup();
-	// 不放update, 避免切场景时不会执行下面的代码
-	if (_isAutoRemoveOnFinish) {
-
-		if (ParticleRenderer::cacheSize >= ParticleRenderer::maxCacheSize) {
-			this->release();
-		}
-		else {
-			
-			this->clearData();
-			ParticleRenderer::renderCache.at(ParticleRenderer::cacheSize) = this;
-			++ParticleRenderer::cacheSize;
-		}
-	}
+    Node::cleanup();
+    if (_isAutoRemoveOnFinish) recycle(this);
 }
 
 
@@ -317,52 +189,15 @@ bool ParticleRenderer::init() {
 
 bool ParticleRenderer::updateOneParticle(particleProperty& p, float dt , bool isUpdateRender /* = true */) {
 	
-	p.timeToLive -= dt;
-
-	if (p.timeToLive > 0) {
-		
-		// 更新粒子 运动
-		UpdateHelper::instance->updateParticleMove(p , dt);
-
-		// 更新渲染队列 , 需要更新渲染时才更新渲染
+    if (advanceParticle(p,dt,isUpdateRender && gpuFrame && !lutFrame,forceFrame,fx,
+                        isUpdateRender ? events.get() : nullptr,layerId)) {
 		if (isUpdateRender) {
 			// 再更新位置
-			Vec2 newPos;
-			if (_positionType == positionType::FREE)
-			{
-				newPos = p.pos;
-				//newPos = Vec2(p.pos.x - _emitterPos.x, p.pos.y - _emitterPos.y);
-				// 当particleEmitter 旋转时, 再逆向转回来
-				/*if (_emitter && _emitter->getRotation() != 0 && _emitter->getIsActive()) {
-					_emitterAngle = _emitter->getRotation();
-				}*/
-
-				// 加上这个粒子的 发射状态 时相对于 emitter 旋转角度的偏移量 ，
-				//if (p.rotationPosOffset.x != 0 && p.rotationPosOffset.y != 0) {
-				//	newPos = Vec2(newPos.x + p.rotationPosOffset.x, newPos.y + p.rotationPosOffset.y);
-				//	float dis = newPos.getDistance(Vec2(0, 0));
-				//	float angle = newPos.getAngle() / P_PI * 180;
-				//	float angleOff = -angle - _emitterAngle; // 
-				//	newPos = Vec2(dis*cosf(-angleOff / 180 * P_PI), dis*sinf(-angleOff / 180 * P_PI));
-				//}
-
-				
-				//Vec2 nowEmitterPos = p.nowEmitterPos;
-
-				//if (_emitter) {
-				//	nowEmitterPos = _emitterPos; //_emitter->convertToWorldSpace(Vec2::ZERO);
-				//}
-				//p.nowEmitterPos = nowEmitterPos;
-
-				newPos = Vec2(p.pos.x + (p.emitterStartPos.x - _emitterPos.x) * _emitterScaleX, p.pos.y + (p.emitterStartPos.y - _emitterPos.y) * _emitterScaleY);
-				
-			}
-			else if (_positionType == positionType::RELATIVE)
-			{
-				// 因为 render 加到 emitter 上,render的节点位置会跟着emitter的移动而移动，粒子的渲染又是在render节点的基础上
-				newPos = p.pos;
-			}
-
+            Vec2 newPos=p.pos;
+            if (_positionType==positionType::FREE) {
+                newPos.x+=(p.emitterStartPos.x-_emitterPos.x)*_emitterScaleX;
+                newPos.y+=(p.emitterStartPos.y-_emitterPos.y)*_emitterScaleY;
+            }
 			if (isFlowCircleRadius) {
 				Vec2 offset = Vec2(0, 0);
 				if (_emitter && _emitter->isRunning() && _emitter->runningLayer) {
@@ -375,6 +210,7 @@ bool ParticleRenderer::updateOneParticle(particleProperty& p, float dt , bool is
 			}
 
 			this->updateQuadWithParticle(p, newPos ,dt);
+            ++drawnCount;
 		}
 
 		++_particleIdx;
@@ -383,11 +219,6 @@ bool ParticleRenderer::updateOneParticle(particleProperty& p, float dt , bool is
 		//粒子生命小于0
 		if (_particleIdx != _particleCount - 1)
 		{
-			//直线最后一个,并再更新一次,因为长度缩小,即将便利不到最后一个
-			//_particles[_particleIdx] = std::move(_particles[_particleCount - 1]);
-			// 刷新一下指针，因为这里做了拷贝操作，导致一些预先指针错乱
-			//_particles[_particleIdx].refreshPointer();
-
 			int temp = _particleIdxList[_particleCount - 1];
 			_particleIdxList[_particleCount - 1] = _particleIdxList[_particleIdx];
 			_particleIdxList[_particleIdx] = temp;
@@ -395,22 +226,28 @@ bool ParticleRenderer::updateOneParticle(particleProperty& p, float dt , bool is
 		}
 		--_particleCount;
 
-		// 如果粒子数等于0了
-		//if (_particleCount == 0 && _isAutoRemoveOnFinish)
-		//{
-		//	//this->unscheduleUpdate();
-		//	//
-		//	this->setScaleX(1);
-		//	this->setScaleY(1);
 
-		//	this->removeFromParent();
-		//	return false;
-		//}
 	}
 	return true;
 }
 
 void ParticleRenderer::updateParticle(float dt , bool isUpdateRender/* = true*/) {
+    drawnCount=0;
+    forceFrame=fx.motion();
+    sheetFrame=fx.sheet();
+    if (hadSheet && !sheetFrame && _texture)
+        initTexCoordsWithRect(Rect(0,0,_texture->getContentSize().width,_texture->getContentSize().height));
+    hadSheet=sheetFrame;
+    unsigned threshold=instanceThreshold;
+    if (gpuFrame && threshold>=1024) threshold-=threshold/8;
+    gpuFrame = isUpdateRender && !sheetFrame && threshold && (unsigned)_particleCount >= threshold &&
+               usesDefaultMaterial() && prepareInstances();
+    lutFrame=gpuFrame && fx.gpuCurve && prepareCurves();
+    if (gpuFrame) {
+        // New emissions can append later in this frame. Keep storage valid until draw.
+        if (instances.size()<size_t(_allocatedParticles)) instances.resize(_allocatedParticles);
+        instanceData=instances.data();
+    }
 	_particleIdx = 0;
 
 	// getWorldToNodeTransform()方法可以将世界坐标转换到一个Node的本地坐标来
@@ -422,40 +259,28 @@ void ParticleRenderer::updateParticle(float dt , bool isUpdateRender/* = true*/)
 		}
 		//_emitterPos = _emitter->runningLayer->convertToNodeSpace(_emitterPos);
 		
-		_emitterScaleX = 1.0 / _emitter->getScaleX();
-		_emitterScaleY = 1.0 /_emitter->getScaleY();
+		_emitterScaleX = _emitter->getScaleX() ? 1.0f / _emitter->getScaleX() : 0;
+		_emitterScaleY = _emitter->getScaleY() ? 1.0f / _emitter->getScaleY() : 0;
 
 		// visible
 		this->setVisible(_emitter->isVisible());
 	}
-	bool isHaveParLive = true;
+	
 
 	while (_particleIdx < _particleCount) {
 		int idx = _particleIdxList[_particleIdx];
 		particleProperty* p = &_particles[idx];
 
-		if (isUpdateRender) {
-			//p->timeToLive -= dt;
-		}
-		else {
+		if (!isUpdateRender) {
 			dt = p->live - p->timeToLive;
 		}
 
-		isHaveParLive = this->updateOneParticle(*p, dt, isUpdateRender);
+		this->updateOneParticle(*p, dt, isUpdateRender);
 
 	}
 	
-	// only update gl buffer when visible
-	if (_visible && isHaveParLive)
-	{
-		// 有关VAO & VBO 的操作可以不做，因为我们采用的是cocos的渲染命令渲染，而渲染命令里面做了VAO & VBO的操作我们这里不要多此一举，PS:如果自己渲染必须开启
-		if (render_by_this_class) {
-			//postStep();
-		}
-	}
 
-	if (_particleCount == 0 && _isAutoRemoveOnFinish)
-	{
+    if (_particleCount == 0 && _isAutoRemoveOnFinish) {
 		//this->unscheduleUpdate();
 		//
 		this->setScaleX(1);
@@ -478,146 +303,57 @@ particleProperty* ParticleRenderer::getNewParticlePtr() {
 	return nullptr;
 }
 
-bool ParticleRenderer::initWithTotalParticles(int totalParticleNum) {
-
-	// 计数
-	_totalParticles = totalParticleNum;
-
-	// 分配内存
-	CC_SAFE_FREE(_particles);
-	CC_SAFE_FREE(_particleIdxList);
-
-	_particles = (particleProperty*)calloc(_totalParticles, sizeof(particleProperty));
-	_particleIdxList = (int*)calloc(_totalParticles, sizeof(int));
-	for (int i = 0; i < _totalParticles; i++) {
-		_particleIdxList[i] = i;
-	}
-
-	if (!_particles) {
-		CCLOG("Particle system: not enough memory");
-		this->release();
-		return false;
-	}
-	_allocatedParticles = totalParticleNum;
-
-	// default blend function
-	_blendFunc = BlendFunc::ALPHA_PREMULTIPLIED;
-
-	////////------------ 分配内存,渲染数据
-	if (!this->allocMemory()) {
-		this->release();
-		return false;
-	}
-
-	this->initIndices();
-	if (Configuration::getInstance()->supportsShareableVAO())
-	{
-		// 有关VAO & VBO 的操作可以不做，因为我们采用的是cocos的渲染命令渲染，而渲染命令里面做了VAO & VBO的操作我们这里不要多此一举，PS:如果自己渲染必须开启
-		if (render_by_this_class) {
-			setupVBOandVAO();
-		}
-	}
-	else
-	{
-		// 有关VAO & VBO 的操作可以不做，因为我们采用的是cocos的渲染命令渲染，而渲染命令里面做了VAO & VBO的操作我们这里不要多此一举，PS:如果自己渲染必须开启
-		if (render_by_this_class) {
-			setupVBO();
-		}
-	}
-
-	//setGLProgramState(GLProgramState::getOrCreateWithGLProgramName(GLProgram::SHADER_NAME_POSITION_TEXTURE_COLOR_NO_MVP));
-	this->setShaderFile("shader/default.vsh", "shader/default.fsh");
-
-	return true;
+bool ParticleRenderer::initWithTotalParticles(int count) {
+    _blendFunc = BlendFunc::ALPHA_PREMULTIPLIED;
+    if (!resizeStorage(count)) return false;
+    setShaderFile("shader/default.vsh", "shader/default.fsh");
+    return true;
 }
 
-bool ParticleRenderer::isFull() {
-	return _particleCount == _totalParticles;
+bool ParticleRenderer::isFull() { return _particleCount >= _totalParticles; }
+
+bool ParticleRenderer::resizeStorage(int count) {
+    if (count < 0 || size_t(count) > (size_t(-1)-64)/sizeof(particleProperty)) return false;
+    if (count <= _allocatedParticles) {
+        _totalParticles = count;
+        _particleCount = (std::min)(_particleCount, count);
+        _particleIdx = (std::min)(_particleIdx, _particleCount);
+        drawnCount=(std::min)(drawnCount,_particleCount);
+
+        return true;
+    }
+    // Construct non-trivial curve handles. Commit only after every allocation succeeds.
+    std::unique_ptr<particleProperty[]> particles(new(std::nothrow) particleProperty[count]);
+    std::unique_ptr<int[]> order(new(std::nothrow) int[count]);
+    std::unique_ptr<V3F_C4B_T2F_Quad[]> quads(new(std::nothrow) V3F_C4B_T2F_Quad[count]());
+    std::unique_ptr<GLushort[]> indices(new(std::nothrow) GLushort[6*(std::min)(count,kIndexLimit)]);
+    if (!particles || !order || !quads || !indices) return false;
+    for (int i=0; i<count; ++i) order[i]=i;
+    for (int i=0; i<_particleCount; ++i) {
+        particles[i]=_particles[_particleIdxList[i]];
+        quads[i]=_quads[i];
+    }
+    delete[] _particles; delete[] _particleIdxList; delete[] _quads; delete[] _indices;
+    _particles=particles.release(); _particleIdxList=order.release();
+    _quads=quads.release(); _indices=indices.release();
+    _allocatedParticles=_totalParticles=count;
+    if (gpuFrame) { instances.resize(count); instanceData=instances.data(); }
+    initIndices();
+    setupVBO();
+    if (_texture) initTexCoordsWithRect(Rect(0,0,_texture->getContentSize().width,_texture->getContentSize().height));
+    return true;
 }
 
-void ParticleRenderer::setupVBOandVAO() {
-	// clean VAO
-	glDeleteBuffers(2, &_buffersVBO[0]);
-	glDeleteVertexArrays(1, &_VAOname);
-	GL::bindVAO(0);
-
-	glGenVertexArrays(1, &_VAOname);
-	GL::bindVAO(_VAOname);
-
-#define kQuadSize sizeof(_quads[0].bl)
-	// 创建VBO顶点缓存对象
-	glGenBuffers(2, &_buffersVBO[0]);
-
-	glBindBuffer(GL_ARRAY_BUFFER, _buffersVBO[0]);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(_quads[0]) * _totalParticles, _quads, GL_DYNAMIC_DRAW);
-
-	// vertices
-	glEnableVertexAttribArray(GLProgram::VERTEX_ATTRIB_POSITION);
-	glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 2, GL_FLOAT, GL_FALSE, kQuadSize, (GLvoid*)offsetof(V3F_C4B_T2F, vertices));
-
-	// colors
-	glEnableVertexAttribArray(GLProgram::VERTEX_ATTRIB_COLOR);
-	glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE, kQuadSize, (GLvoid*)offsetof(V3F_C4B_T2F, colors));
-
-	// tex coords
-	glEnableVertexAttribArray(GLProgram::VERTEX_ATTRIB_TEX_COORD);
-	glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD, 2, GL_FLOAT, GL_FALSE, kQuadSize, (GLvoid*)offsetof(V3F_C4B_T2F, texCoords));
-
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffersVBO[1]);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(_indices[0]) * _totalParticles * 6, _indices, GL_STATIC_DRAW);
-
-	// Must unbind the VAO before changing the element buffer.
-	GL::bindVAO(0);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-	glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-	CHECK_GL_ERROR_DEBUG();
-}
-// VBO对象是显卡GPU上的高速内存缓存对象
 void ParticleRenderer::setupVBO() {
-	// 删除 显卡上的缓冲区对象
-	glDeleteBuffers(2, &_buffersVBO[0]);
-	// 得到一个新的缓冲区对象
-	glGenBuffers(2, &_buffersVBO[0]);
-
-	GL::bindVAO(0);
-
-	//将内存中数据，缓存到GPU中， 绑定缓冲区 & 初始化缓冲区
-	glBindBuffer(GL_ARRAY_BUFFER, _buffersVBO[0]);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(_quads[0]) * _totalParticles, _quads, GL_DYNAMIC_DRAW);
-	glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffersVBO[1]);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(_indices[0]) * _totalParticles * 6, _indices, GL_STATIC_DRAW);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-
-	//CHECK_GL_ERROR_DEBUG();
-}
-
-bool ParticleRenderer::allocMemory() {
-	CC_SAFE_FREE(_quads);
-	CC_SAFE_FREE(_indices);
-
-	_quads = (V3F_C4B_T2F_Quad*)malloc(_totalParticles * sizeof(V3F_C4B_T2F_Quad));
-	_indices = (GLushort*)malloc(_totalParticles * 6 * sizeof(GLushort));
-
-	if (!_quads || !_indices)
-	{
-		CCLOG("cocos2d: Particle system: not enough memory");
-		CC_SAFE_FREE(_quads);
-		CC_SAFE_FREE(_indices);
-
-		return false;
-	}
-
-	memset(_quads, 0, _totalParticles * sizeof(V3F_C4B_T2F_Quad));
-	memset(_indices, 0, _totalParticles * 6 * sizeof(GLushort));
-
-	return true;
+    if (!_buffersVBO[0]) glGenBuffers(2,_buffersVBO);
+    GL::bindVAO(0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,_buffersVBO[1]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(GLushort)*6*(std::min)(_allocatedParticles,kIndexLimit), _indices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,0);
 }
 
 void ParticleRenderer::initIndices() {
-	for (int i = 0; i < _totalParticles; ++i)
+    for (int i=0; i<(std::min)(_allocatedParticles,kIndexLimit); ++i)
 	{
 		const unsigned int i6 = i * 6;
 		const unsigned int i4 = i * 4;
@@ -631,127 +367,71 @@ void ParticleRenderer::initIndices() {
 	}
 }
 
-void ParticleRenderer::postStep() {
-	glBindBuffer(GL_ARRAY_BUFFER, _buffersVBO[0]);
-
-	// Option 1: Sub Data
-	//glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(_quads[0])*_totalParticles, _quads);
-	
-	// new 使用这一句 ,ios上会出现 opengl error 0x0501 , 这种情况出现在渲染交给cocos的情况下
-	glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(_quads[0])*_particleCount, _quads);
-
-	// Option 2: Data
-	// 使用这一句不会出现 opengl error 0x0501 , 这种情况出现在渲染交给cocos的情况下
-	//glBufferData(GL_ARRAY_BUFFER, sizeof(_quads[0]) * _particleCount, _quads, GL_DYNAMIC_DRAW);
-
-	// Option 3: Orphaning + glMapBuffer
-	 /*glBufferData(GL_ARRAY_BUFFER, sizeof(_quads[0])*_totalParticles, nullptr, GL_STREAM_DRAW);
-	 void *buf = glMapBuffer(GL_ARRAY_BUFFER, GL_WRITE_ONLY);
-	 memcpy(buf, _quads, sizeof(_quads[0])*_totalParticles);
-	 glUnmapBuffer(GL_ARRAY_BUFFER);*/
-
-	glBindBuffer(GL_ARRAY_BUFFER, 0);
-
-	CHECK_GL_ERROR_DEBUG();
+void ParticleRenderer::setShaderFile(std::string vertex, std::string fragment) {
+    if (vertex == vshName && fragment == fshName && getGLProgramState()) return;
+    const std::string key = vertex + "+" + fragment + "+";
+    auto cache = GLProgramCache::getInstance();
+    auto program = cache->getGLProgram(key);
+    if (!program && FileUtils::getInstance()->isFileExist(vertex) &&
+                    FileUtils::getInstance()->isFileExist(fragment)) {
+        program = GLProgram::createWithFilenames(vertex,fragment);
+        if (program) {
+            GLint linked=GL_FALSE;
+            if (program->getProgram()) glGetProgramiv(program->getProgram(),GL_LINK_STATUS,&linked);
+            if (linked) cache->addGLProgram(program,key);
+            else program=nullptr;
+        }
+    }
+    if (!program) {
+        CCLOG("Unavailable particle shader: %s",key.c_str());
+        vertex="shader/default.vsh";
+        fragment="shader/default.fsh";
+        program=cache->getGLProgram(GLProgram::SHADER_NAME_POSITION_TEXTURE_COLOR);
+    }
+    vshName=vertex;
+    fshName=fragment;
+    uniformLocations.clear();
+    if (program) setGLProgramState(GLProgramState::create(program));
 }
 
-void ParticleRenderer::draw(Renderer* renderer, const Mat4 &transform, uint32_t flags) {
-	//CCASSERT(_particleIdx == 0 || _particleIdx == _particleCount, "Abnormal error in particle quad");
-	if (render_by_this_class) {
-		//this->onDraw(transform, flags);
-		//使用自定义渲染命令渲染，可以避免zorder顺序不对的问题
-		_customCommand.init(_globalZOrder);
-		_customCommand.func = CC_CALLBACK_0(ParticleRenderer::onDraw, this, transform, flags);
-		renderer->addCommand(&_customCommand);
-	}
-	else {
-		//quad command
-		if (_particleIdx > 0)
-		{
-			_quadCommand.init(_globalZOrder, _texture->getName(), getGLProgramState(), _blendFunc, _quads, _particleIdx, transform, flags);
-			renderer->addCommand(&_quadCommand);
-		}
-	}
-
-	/*_customCommand.init(_globalZOrder);
-	_customCommand.func = CC_CALLBACK_0(ParticleRenderer::onDraw, this, transform, flags);
-	renderer->addCommand(&_customCommand);*/
-
-	//this->onDraw(Mat4::ZERO, 100);
+GLint ParticleRenderer::uniformLocation(const std::string& key) {
+    auto it=uniformLocations.find(key);
+    if (it!=uniformLocations.end()) return it->second;
+    return uniformLocations[key]=glGetUniformLocation(getGLProgram()->getProgram(),key.c_str());
 }
+
+void ParticleRenderer::draw(Renderer* renderer, const Mat4& transform, uint32_t flags) {
+    if (!_texture || drawnCount <= 0 || muted || outside() || !getGLProgramState()) return;
+    if (!_isSetCacheTransform) cacheTransform=transform;
+    // Cocos transforms vertices on the CPU when batching. Use the projection-only shader.
+    if (!gpuFrame && usesDefaultMaterial() && drawnCount<kIndexLimit) {
+        auto state=GLProgramState::getOrCreateWithGLProgramName(GLProgram::SHADER_NAME_POSITION_TEXTURE_COLOR_NO_MVP);
+        _quadCommand.init(_globalZOrder,_texture->getName(),state,_blendFunc,_quads,drawnCount,cacheTransform,flags);
+        renderer->addCommand(&_quadCommand);
+        return;
+    }
+    _customCommand.init(_globalZOrder);
+    _customCommand.func=CC_CALLBACK_0(ParticleRenderer::onDraw,this,transform,flags);
+    renderer->addCommand(&_customCommand);
+}
+
 
 void ParticleRenderer::onDraw(const Mat4& transform, uint32_t flags) {
 	///获取shaderstate
-	auto glProgramState = getGLProgramState();
+	if (gpuFrame) { drawInstances(); return; }
+    auto glProgramState = getGLProgramState();
 	
 	/////遍历所有的参数map，将其设值
-	if (_isSetShaderArg) {
-		std::map <std::string, float>::iterator floatItor = floatArgMap.begin();
-		while (floatItor != floatArgMap.end()) {
-			std::string argKeyName = floatItor->first;
-			float value = floatItor->second;
-			glProgramState->setUniformFloat(argKeyName, value);
-			floatItor++;
-		}
-
-		std::map <std::string, int>::iterator intItor = intArgMap.begin();
-		while (intItor != intArgMap.end()) {
-			std::string argKeyName = intItor->first;
-			int value = intItor->second;
-			glProgramState->setUniformInt(argKeyName, value);
-			intItor++;
-		}
-
-		std::map <std::string, Vec2>::iterator vec2Itor = vec2ArgMap.begin();
-		while (vec2Itor != vec2ArgMap.end()) {
-			std::string argKeyName = vec2Itor->first;
-			Vec2 value = vec2Itor->second;
-			glProgramState->setUniformVec2(argKeyName, value);
-			vec2Itor++;
-		}
-
-		std::map <std::string, Vec3>::iterator vec3Itor = vec3ArgMap.begin();
-		while (vec3Itor != vec3ArgMap.end()) {
-			std::string argKeyName = vec3Itor->first;
-			Vec3 value = vec3Itor->second;
-			glProgramState->setUniformVec3(argKeyName, value);
-			vec3Itor++;
-		}
-
-		std::map <std::string, Vec4>::iterator vec4Itor = vec4ArgMap.begin();
-		while (vec4Itor != vec4ArgMap.end()) {
-			std::string argKeyName = vec4Itor->first;
-			Vec4 value = vec4Itor->second;
-			glProgramState->setUniformVec4(argKeyName, value);
-			vec4Itor++;
-		}
-	}
-
-
-	///应用GLProgram,顶点属性和Uniform参数到渲染管线
-	if (!_isSetCacheTransform) {
-		cacheTransform = transform;
-		glProgramState->apply(transform);
-	}
-	else {
-		glProgramState->apply(cacheTransform);
-	}
-
-	// 数组 , 这个必须放到apply的后面那个
-	if (_isSetShaderArg) {
-		std::map <std::string, floatVec>::iterator floatVecItor = floatVecArgMap.begin();
-		while (floatVecItor != floatVecArgMap.end()) {
-			std::string argKeyName = floatVecItor->first;
-			floatVec value = (floatVec)floatVecItor->second;
-			GLint loc = glGetUniformLocation(getGLProgram()->getProgram(), argKeyName.c_str()); //glProgramState->getGLProgram()->getUniformLocation(argKeyName);
-
-			glUniform1fv(loc, (GLsizei)value.size, (const GLfloat*)value.vec); // 设置1个float类型的v（代表数组）
-			floatVecItor++;
-		}
-	}
-
-	
-	// 绑定纹理
+    glProgramState->apply(_isSetCacheTransform ? cacheTransform : transform);
+    if (_isSetShaderArg) {
+        for (const auto& a : floatArgMap) glUniform1f(uniformLocation(a.first),a.second);
+        for (const auto& a : intArgMap) glUniform1i(uniformLocation(a.first),a.second);
+        for (const auto& a : vec2ArgMap) glUniform2f(uniformLocation(a.first),a.second.x,a.second.y);
+        for (const auto& a : vec3ArgMap) glUniform3f(uniformLocation(a.first),a.second.x,a.second.y,a.second.z);
+        for (const auto& a : vec4ArgMap) glUniform4f(uniformLocation(a.first),a.second.x,a.second.y,a.second.z,a.second.w);
+        for (const auto& a : floatVecArgMap) glUniform1fv(uniformLocation(a.first),a.second.size(),a.second.data());
+        for (const auto& a : intVecArgMap) glUniform1iv(uniformLocation(a.first),a.second.size(),a.second.data());
+    }
 	GL::bindTexture2D(_texture->getName());
 
 	// 应用叠加模式
@@ -759,44 +439,26 @@ void ParticleRenderer::onDraw(const Mat4& transform, uint32_t flags) {
 	
 	///多重纹理设置，获取了一个内置的uniform变量，并向其中传入数据。下两行的1代表第二层纹理，0为默认纹理
 	if (texture) {
-		GLuint testTexUniform = glGetUniformLocation(getGLProgram()->getProgram(), "CC_Texture1");
+        GLint testTexUniform = uniformLocation("CC_Texture1");
 		GL::bindTexture2DN(1, tex);
 		glUniform1i(testTexUniform, 1);
 	}
 
-	GL::enableVertexAttribs(GL::VERTEX_ATTRIB_FLAG_POS_COLOR_TEX);
-
-	// 绑定到VBO的数据
-	glBindBuffer(GL_ARRAY_BUFFER, _buffersVBO[0]);
-	// 设置数据
-	glBufferData(GL_ARRAY_BUFFER, sizeof(_quads[0]) * _particleCount, _quads, GL_DYNAMIC_DRAW);
-	
-#define quadSize sizeof(_quads[0].bl)
-	// vertices 设置读取坐标数据的指针
-	glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION, 3, GL_FLOAT, GL_FALSE, quadSize, (GLvoid*)offsetof(V3F_C4B_T2F, vertices));
-
-	// colors 设置读取颜色数据的指针
-	glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE, quadSize, (GLvoid*)offsetof(V3F_C4B_T2F, colors));
-
-	// tex coords 设置读取uv数据的指针
-	glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD, 2, GL_FLOAT, GL_FALSE, quadSize, (GLvoid*)offsetof(V3F_C4B_T2F, texCoords));
-
-	// 绑定顶点索引的数组
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffersVBO[1]);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(_indices[0]) * _totalParticles * 6, _indices, GL_STATIC_DRAW);
-
-
-	if (_renderMode == renderMode::TRIANGLES){
-		glDrawElements(GL_TRIANGLES, (GLsizei)_particleCount * 6, GL_UNSIGNED_SHORT, 0);
-	}
-	else if (_renderMode == renderMode::TRIANGLE_STRIP){
-		glDrawElements(GL_TRIANGLE_STRIP, (GLsizei)_particleCount * 6, GL_UNSIGNED_SHORT, 0);
-	}
-	else if (_renderMode == renderMode::LINES){
-		glDrawElements(GL_LINES, (GLsizei)_particleCount * 6, GL_UNSIGNED_SHORT, 0);
-	}
-
-	// 解绑VBO数据
+    GL::bindVAO(0);
+    GL::enableVertexAttribs(GL::VERTEX_ATTRIB_FLAG_POS_COLOR_TEX);
+    glBindBuffer(GL_ARRAY_BUFFER,_buffersVBO[0]);
+    glBufferData(GL_ARRAY_BUFFER,sizeof(*_quads)*drawnCount,_quads,GL_STREAM_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,_buffersVBO[1]);
+    GLenum mode = _renderMode==LINES ? GL_LINES : (_renderMode==TRIANGLE_STRIP ? GL_TRIANGLE_STRIP : GL_TRIANGLES);
+    for (int base=0; base<drawnCount; base+=kIndexLimit) {
+        const size_t offset=sizeof(*_quads)*base;
+        glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_POSITION,3,GL_FLOAT,GL_FALSE,sizeof(V3F_C4B_T2F),(void*)(offset+offsetof(V3F_C4B_T2F,vertices)));
+        glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_COLOR,4,GL_UNSIGNED_BYTE,GL_TRUE,sizeof(V3F_C4B_T2F),(void*)(offset+offsetof(V3F_C4B_T2F,colors)));
+        glVertexAttribPointer(GLProgram::VERTEX_ATTRIB_TEX_COORD,2,GL_FLOAT,GL_FALSE,sizeof(V3F_C4B_T2F),(void*)(offset+offsetof(V3F_C4B_T2F,texCoords)));
+        const int count=(std::min)(drawnCount-base,kIndexLimit);
+        glDrawElements(mode,6*count,GL_UNSIGNED_SHORT,0);
+        CC_INCREMENT_GL_DRAWN_BATCHES_AND_VERTICES(1, count*4);
+    }
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 }
@@ -809,6 +471,7 @@ void ParticleRenderer::setTexture(Texture2D* texture) {
 		this->updateBlendFunc();
 	}
 
+    if (!_texture) return;
 	Size s = _texture->getContentSize();
 	this->initTexCoordsWithRect(Rect(0, 0, s.width, s.height));
 }
@@ -851,7 +514,7 @@ void ParticleRenderer::initTexCoordsWithRect(const Rect& pointRect) {
 
 	quads = _quads;
 	start = 0;
-	end = _totalParticles;
+    end = _allocatedParticles;
 
 
 	for (unsigned int i = start; i<end; i++)
@@ -908,28 +571,34 @@ void ParticleRenderer::updateBlendFunc() {
 	}
 }
 
+void ParticleRenderer::applySheet(V3F_C4B_T2F_Quad& q,float age) {
+    int cols=int(fx.columns), rows=int(fx.rows);
+    int frame=int(fmodf((std::max)(0.f,age)*fx.fps,float(cols*rows)));
+    int x=frame%cols, y=frame/cols;
+    q.bl.texCoords.u=q.tl.texCoords.u=x/fx.columns;
+    q.br.texCoords.u=q.tr.texCoords.u=(x+1)/fx.columns;
+    q.bl.texCoords.v=q.br.texCoords.v=(y+1)/fx.rows;
+    q.tl.texCoords.v=q.tr.texCoords.v=y/fx.rows;
+}
+
 void ParticleRenderer::updateQuadWithParticle(particleProperty& particle, const Vec2& newPosition , float dt) {
-	Vec2 pos = this->getPosition();
-	V3F_C4B_T2F_Quad *quad;
-
-	quad = &(_quads[_particleIdx]);
-
-	// 当前经过的时间 在全部总生命中的百分比
 	float nowTimePrecent = (particle.live - particle.timeToLive) / particle.live * 100;
 
-	float alpha = particle.alpha.getParticleVarietyValue(nowTimePrecent);
+	bool lookup=lutFrame && particle.anchorPoint.x==.5f && particle.anchorPoint.y==.5f &&
+        particle.size.samples==lutSize && particle.alpha.samples==lutAlpha &&
+        particle.color.samples==lutColor && particle.color.constColor==lutTint &&
+        !particle.alpha.offset && !particle.size.offset;
+    Color4B color;
+    float size=1;
+    if (!lookup) {
+    float alpha = particle.alpha.getParticleVarietyValue(nowTimePrecent);
 	Color3B m_color = particle.color.getParticleVarietyValue(nowTimePrecent);  
-	Color4B color = Color4B(m_color.r, m_color.g, m_color.b, alpha);
+	color = Color4B(m_color.r, m_color.g, m_color.b, clampf(alpha,0,255));
 	color = (_opacityModifyRGB) ? Color4B(color.r * color.a / 255, color.g * color.a / 255, color.b * color.a / 255, color.a) :
 		Color4B(color.r, color.g, color.b, color.a);
 
-	quad->bl.colors = color;
-	quad->br.colors = color;
-	quad->tl.colors = color;
-	quad->tr.colors = color;
-
-	// vertices
-	float size = particle.size.getParticleVarietyValue(nowTimePrecent);
+	size = particle.size.getParticleVarietyValue(nowTimePrecent);
+    }
 
 	// 旋转
 	float rotation = 0;
@@ -969,235 +638,41 @@ void ParticleRenderer::updateQuadWithParticle(particleProperty& particle, const 
 		}
 	}
 
-	if (rotation != 0)
-	{
-		GLfloat size_2 = size / 2;
-		GLfloat x1 = -size_2;
-		GLfloat y1 = -size_2;
-
-		GLfloat x2 = size_2;
-		GLfloat y2 = size_2;
-
-		float myPosMat[8] = {
-			x1 , y1 ,
-			x2 , y1 ,
-			x1 , y2 ,
-			x2 , y2 ,
-		};
-
-		// 处理倾斜角X,Y  , 在旋转之前处理
-		if (skewX > 0 || skewY > 0) {
-			float skewMatArray[4] =
-			{
-				//(float)sinf(CC_DEGREES_TO_RADIANS(skewY)), (float)sinf(CC_DEGREES_TO_RADIANS(skewX)),
-				//(float)cosf(CC_DEGREES_TO_RADIANS(skewX)), (float)cosf(CC_DEGREES_TO_RADIANS(skewY))
-				0,0,//(float)mSin(skewY), (float)mSin(skewX), // no use , so //
-				(float)mCos(skewX), (float)mCos(skewY)
-			};
-			// bottom-left
-			myPosMat[0] *= skewMatArray[2];
-			myPosMat[1] *= skewMatArray[3];
-
-			// bottom-right vertex:
-			myPosMat[2] *= skewMatArray[2];
-			myPosMat[3] *= skewMatArray[3];
-
-			// top-left vertex:
-			myPosMat[4] *= skewMatArray[2];
-			myPosMat[5] *= skewMatArray[3];
-
-			// top-right vertex:
-			myPosMat[6] *= skewMatArray[2];
-			myPosMat[7] *= skewMatArray[3];
-		}
-
-
-		GLfloat x = newPosition.x;
-		GLfloat y = newPosition.y;
-
-		GLfloat r = (GLfloat)-rotation;
-		GLfloat cr = mCos(r);
-		GLfloat sr = mSin(r);
-		/*GLfloat ax = x1 * cr - y1 * sr + x;
-		GLfloat ay = x1 * sr + y1 * cr + y;
-		GLfloat bx = x2 * cr - y1 * sr + x;
-		GLfloat by = x2 * sr + y1 * cr + y;
-		GLfloat cx = x2 * cr - y2 * sr + x;
-		GLfloat cy = x2 * sr + y2 * cr + y;
-		GLfloat dx = x1 * cr - y2 * sr + x;
-		GLfloat dy = x1 * sr + y2 * cr + y;*/
-
-		GLfloat ax = myPosMat[0] * cr - myPosMat[1] * sr + x;
-		GLfloat ay = myPosMat[0] * sr + myPosMat[1] * cr + y;
-		GLfloat bx = myPosMat[2] * cr - myPosMat[3] * sr + x;
-		GLfloat by = myPosMat[2] * sr + myPosMat[3] * cr + y;
-
-		GLfloat cx = myPosMat[6] * cr - myPosMat[7] * sr + x;
-		GLfloat cy = myPosMat[6] * sr + myPosMat[7] * cr + y;
-
-		GLfloat dx = myPosMat[4] * cr - myPosMat[5] * sr + x;
-		GLfloat dy = myPosMat[4] * sr + myPosMat[5] * cr + y;
-		
-		
-
-		// 相对于锚点的偏移量
-		//Vec2 anchorPoint = Vec2(newPosition.x + (particle.anchorPoint.x - 0.5)*size , newPosition.y + (particle.anchorPoint.y - 0.5 )*size);
-		float anchorDis = particle.anchorPointDis * size;
-		//float ahchorAngle = Vec2((particle.anchorPoint.x - 0.5) * size, (particle.anchorPoint.y - 0.5) * size).getAngle() / P_PI * 180;
-
-
-		Vec2 rotatedAnchorPoint = Vec2(anchorDis * mCos(-particle.anchorPointAngle - rotation) , anchorDis * mSin(-particle.anchorPointAngle - rotation));
-
-
-		// bottom-left
-		quad->bl.vertices.x = ax + rotatedAnchorPoint.x;
-		quad->bl.vertices.y = ay + rotatedAnchorPoint.y;
-
-		// bottom-right vertex:
-		quad->br.vertices.x = bx + rotatedAnchorPoint.x;
-		quad->br.vertices.y = by + rotatedAnchorPoint.y;
-
-		// top-left vertex:
-		quad->tl.vertices.x = dx + rotatedAnchorPoint.x;
-		quad->tl.vertices.y = dy + rotatedAnchorPoint.y;
-
-		// top-right vertex:
-		quad->tr.vertices.x = cx + rotatedAnchorPoint.x;
-		quad->tr.vertices.y = cy + rotatedAnchorPoint.y;
-
-	}
-	else
-	{
-		// 根据 锚点 来设置渲染纹理的位置
-		GLfloat leftWidth = particle.anchorPoint.x * size;
-		GLfloat rightWidth = (1 - particle.anchorPoint.x) * size;
-		GLfloat downHeight = particle.anchorPoint.y * size;
-		GLfloat upHeight = (1 - particle.anchorPoint.y) * size;
-		// 处理倾斜角X,Y  , 在旋转之前处理
-		if (skewX > 0 || skewY > 0) {
-			float skewMatArray[4] =
-			{
-				(float)mSin(skewY), (float)mSin(skewX),
-				(float)mCos(skewX), (float)mCos(skewY)
-			};
-
-			float myPosMat[8] = {
-				-leftWidth , -downHeight ,
-				rightWidth , -downHeight ,
-				-leftWidth , upHeight ,
-				rightWidth , upHeight ,
-			};
-			// bottom-left
-			quad->bl.vertices.x = newPosition.x + myPosMat[0] * skewMatArray[2];
-			quad->bl.vertices.y = newPosition.y + myPosMat[1] * skewMatArray[3];
-
-			// bottom-right vertex:
-			quad->br.vertices.x = newPosition.x + myPosMat[2] * skewMatArray[2];
-			quad->br.vertices.y = newPosition.y + myPosMat[3] * skewMatArray[3];
-
-			// top-left vertex:
-			quad->tl.vertices.x = newPosition.x + myPosMat[4] * skewMatArray[2];
-			quad->tl.vertices.y = newPosition.y + myPosMat[5] * skewMatArray[3];
-
-			// top-right vertex:
-			quad->tr.vertices.x = newPosition.x + myPosMat[6] * skewMatArray[2];
-			quad->tr.vertices.y = newPosition.y + myPosMat[7] * skewMatArray[3];
-
-		}
-		else {
-			// bottom-left vertex:
-			quad->bl.vertices.x = newPosition.x - leftWidth;
-			quad->bl.vertices.y = newPosition.y - downHeight;
-
-			// bottom-right vertex:
-			quad->br.vertices.x = newPosition.x + rightWidth;
-			quad->br.vertices.y = newPosition.y - downHeight;
-
-			// top-left vertex:
-			quad->tl.vertices.x = newPosition.x - leftWidth;
-			quad->tl.vertices.y = newPosition.y + upHeight;
-
-			// top-right vertex:
-			quad->tr.vertices.x = newPosition.x + rightWidth;
-			quad->tr.vertices.y = newPosition.y + upHeight;
-		}
-	}
-
-	
-
+    float sx=1, sy=1;
+    if (skewX>0 || skewY>0) { sx=mCos(skewX); sy=mCos(skewY); }
+    const float halfW=size*0.5f*sx, halfH=size*0.5f*sy;
+    Vec2 center=newPosition;
+    if (rotation!=0) {
+        float angle=-particle.anchorPointAngle-rotation;
+        center+=Vec2(mCos(angle),mSin(angle))*(particle.anchorPointDis*size);
+    } else {
+        center+=Vec2((0.5f-particle.anchorPoint.x)*size*sx,(0.5f-particle.anchorPoint.y)*size*sy);
+    }
+    if (gpuFrame) {
+        Instance item = {center.x,center.y,particle.speedX,particle.speedY,
+                         halfW,halfH,float(int(-rotation)%360)*0.01745329252f,lutFrame ? (lookup ? nowTimePrecent*.01f : -1.f) : particle.gpuTime,color};
+        instanceData[drawnCount]=item;
+        return;
+    }
+    float c=mCos(-rotation), s=mSin(-rotation);
+    Vec2 right(c*halfW,s*halfW), up(-s*halfH,c*halfH);
+    V3F_C4B_T2F_Quad& q=_quads[drawnCount];
+    if (sheetFrame) applySheet(q,particle.live-particle.timeToLive);
+    q.bl.colors=q.br.colors=q.tl.colors=q.tr.colors=color;
+    q.bl.vertices=Vec3(center.x-right.x-up.x,center.y-right.y-up.y,0);
+    q.br.vertices=Vec3(center.x+right.x-up.x,center.y+right.y-up.y,0);
+    q.tl.vertices=Vec3(center.x-right.x+up.x,center.y-right.y+up.y,0);
+    q.tr.vertices=Vec3(center.x+right.x+up.x,center.y+right.y+up.y,0);
 }
 
-// 停在所有的粒子
 void ParticleRenderer::stopAllParticles() {
-	for (_particleIdx = 0; _particleIdx < _particleCount; ++_particleIdx) 
-	{
-		particleProperty* p = &_particles[_particleIdx];
-		p->timeToLive = 0;
-	}
-
+    _particleCount = _particleIdx = 0;
+    drawnCount=0;
+    instances.clear(); gpuFrame=false;
 }
 
-void ParticleRenderer::setTotalParticles(int tp) {
-	if (tp > _allocatedParticles)
-	{
-		_totalParticles = tp;
-
-		// 分配内存
-		CC_SAFE_FREE(_particles);
-		CC_SAFE_FREE(_particleIdxList);
-
-		int size = sizeof(particleProperty);
-
-		_particles = (particleProperty*)calloc(_totalParticles, sizeof(particleProperty));
-		_particleIdxList = (int*)calloc(_totalParticles, sizeof(int));
-		for (int i = 0; i < _totalParticles; i++) {
-			_particleIdxList[i] = i;
-		}
-
-		if (!_particles) {
-			CCLOG("Particle system: not enough memory");
-			this->release();
-			return;
-		}
-		_allocatedParticles = tp;
-
-		// default blend function
-		//_blendFunc = BlendFunc::ALPHA_PREMULTIPLIED;
-
-		////////------------ 分配内存,渲染数据
-		if (!this->allocMemory()) {
-			this->release();
-		}
-
-		this->initIndices();
-		if (Configuration::getInstance()->supportsShareableVAO())
-		{
-			// 有关VAO & VBO 的操作可以不做，因为我们采用的是cocos的渲染命令渲染，而渲染命令里面做了VAO & VBO的操作我们这里不要多此一举，PS:如果自己渲染必须开启
-			if (render_by_this_class) {
-				setupVBOandVAO();
-			}
-		}
-		else
-		{
-			// 有关VAO & VBO 的操作可以不做，因为我们采用的是cocos的渲染命令渲染，而渲染命令里面做了VAO & VBO的操作我们这里不要多此一举，PS:如果自己渲染必须开启
-			if (render_by_this_class) {
-				setupVBO();
-			}
-		}
-
-		// fixed http://www.cocos2d-x.org/issues/3990
-		// Updates texture coords.
-		if (_texture) {
-			Size s = _texture->getContentSize();
-			this->initTexCoordsWithRect(Rect(0, 0, s.width, s.height));
-		}
-
-	}
-	else
-	{
-		_totalParticles = tp;
-	}
-
+void ParticleRenderer::setTotalParticles(int count) {
+    if (!resizeStorage(count)) CCLOG("Particle capacity rejected: %d",count);
 }
 
 void ParticleRenderer::setFloatArg(std::string argKeyName, float value){
@@ -1259,87 +734,30 @@ void ParticleRenderer::setVec4Arg(std::string argKeyName, Vec4 value){
 	}
 }
 
-void ParticleRenderer::setIntVecArg(std::string argKeyName, const int* ptr, ssize_t size) {
-	std::map<std::string, intVec>::iterator itor = intVecArgMap.find(argKeyName);
-	_isSetShaderArg = true;
-	///没有找到则新增,有则修改
-	if (itor == intVecArgMap.end()) {
-		intVecArgMap.insert(std::make_pair(argKeyName, intVec(ptr, size)));
-	}
-	else {
-		itor->second = intVec(ptr, size);
-	}
+void ParticleRenderer::setIntVecArg(std::string key, const int* ptr, ssize_t n) {
+    if (ptr && n>0) { intVecArgMap[key].assign(ptr,ptr+n); _isSetShaderArg=true; }
+    else intVecArgMap.erase(key);
 }
 
-void ParticleRenderer::setIntVecArgLua(std::string argKeyName, const cocos2d::ValueVector &ptr, ssize_t size) {
-	std::map<std::string, intVec>::iterator itor = intVecArgMap.find(argKeyName);
-	_isSetShaderArg = true;
-	///没有找到则新增,有则修改
-	//const float* fPtr = (const float*)ptr;
-	const ssize_t s = size;
-	static int *iVec = new int(s);
-	auto vecitor = ptr.begin();
-	int index = 0;
-	while (vecitor != ptr.end())
-	{
-		iVec[index] = float(ptr.at(index).asInt());
-		index++;
-		vecitor++;
-	}
-
-	if (itor == intVecArgMap.end()) {
-		intVecArgMap.insert(std::make_pair(argKeyName, intVec(&iVec[0], size)));
-	}
-	else {
-		itor->second = intVec(&iVec[0], size);
-	}
-
+void ParticleRenderer::setFloatVecArg(std::string key, float* ptr, ssize_t n) {
+    if (ptr && n>0) { floatVecArgMap[key].assign(ptr,ptr+n); _isSetShaderArg=true; }
+    else floatVecArgMap.erase(key);
 }
 
-// 
-void ParticleRenderer::setFloatVecArg(std::string argKeyName, float* ptr, ssize_t size) {
-	std::map<std::string, floatVec>::iterator itor = floatVecArgMap.find(argKeyName);
-	_isSetShaderArg = true;
-	///没有找到则新增,有则修改
-	const float* fPtr = (const float*)ptr;
-	if (itor == floatVecArgMap.end()) {
-		floatVecArgMap.insert(std::make_pair(argKeyName, floatVec(fPtr, size)));
-	}
-	else {
-		itor->second = floatVec(fPtr, size);
-	}
-
+void ParticleRenderer::setIntVecArgLua(std::string key,const ValueVector& values,ssize_t n) {
+    intVec data;
+    for (ssize_t i=0;i<n && size_t(i)<values.size();++i) data.push_back(values[i].asInt());
+    setIntVecArg(key,data.data(),data.size());
 }
 
-void ParticleRenderer::setFloatVecArgLua(std::string argKeyName, const cocos2d::ValueVector &ptr, ssize_t size) {
-	std::map<std::string, floatVec>::iterator itor = floatVecArgMap.find(argKeyName);
-	_isSetShaderArg = true;
-	///没有找到则新增,有则修改
-	//const float* fPtr = (const float*)ptr;
-	const ssize_t s = size;
-	static float *fVec = new float(s);
-	auto vecitor = ptr.begin();
-	int index = 0;
-	while (vecitor != ptr.end())
-	{
-		fVec[index] = float(ptr.at(index).asDouble());
-		index++;
-		vecitor++;
-	}
-
-	if (itor == floatVecArgMap.end()) {
-		floatVecArgMap.insert(std::make_pair(argKeyName, floatVec(&fVec[0], size)));
-	}
-	else {
-		itor->second = floatVec(&fVec[0], size);
-	}
-
+void ParticleRenderer::setFloatVecArgLua(std::string key,const ValueVector& values,ssize_t n) {
+    floatVec data;
+    for (ssize_t i=0;i<n && size_t(i)<values.size();++i) data.push_back((float)values[i].asDouble());
+    setFloatVecArg(key,data.data(),data.size());
 }
 
-
-
-////哦，好像没用
 void ParticleRenderer::clearAllArgMap(){
+    _isSetShaderArg=false;
 	floatArgMap.clear();
 	intArgMap.clear();
 	vec2ArgMap.clear();
@@ -1350,6 +768,13 @@ void ParticleRenderer::clearAllArgMap(){
 }
 
 void ParticleRenderer::clearData() {
-	_isSetCacheTransform = false;
-	_isSetShaderArg = false;
+    muted=lutFrame=sheetFrame=hadSheet=forceFrame=false;
+    events.reset(); fx=Effects(); lutSize.reset();lutAlpha.reset();lutColor.reset();
+    stopAllParticles();
+    _isAutoRemoveOnFinish = _isSetCacheTransform = _isSetShaderArg = false;
+    _emitter = nullptr;
+    CC_SAFE_RELEASE_NULL(texture);
+    CC_SAFE_RELEASE_NULL(_texture);
+    clearAllArgMap();
+    for (int i=0;i<_allocatedParticles;++i) _particles[i].resetData();
 }

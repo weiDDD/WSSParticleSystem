@@ -1,4 +1,4 @@
-/*\
+﻿/*\
 	魏世顺
 
  本类，已经实现，
@@ -21,33 +21,8 @@ public:
 	virtual ~ShaderSprite();
 
 	// int 类型数组，包括开始指针，和数组大小
-	struct intVec {
-		intVec(const int* f, int s) {
-			vec = (const int*)f;
-			size = (GLsizei)s;
-		}
-		const int* vec;
-		GLsizei size;
-	};
-	// float 类型数组，包括开始指针，和数组大小
-	struct floatVec {
-		floatVec(float* f, int s) {
-			//vec = (float*)f;
-
-			vec = (float*)malloc(s * sizeof(float));
-			for (int i = 0; i < s; ++i) {
-				vec[i] = float(f[i]);
-			}
-
-			size = (GLsizei)s;
-		}
-		/*~floatVec() {
-			free( vec );
-		}*/
-		
-		float* vec;
-		GLsizei size;
-	};
+    typedef std::vector<int> intVec;
+    typedef std::vector<float> floatVec;
 
 	static ShaderSprite* create(const std::string& filename);
 	static ShaderSprite* createWithTexture(Texture2D* tex);
@@ -72,18 +47,12 @@ public:
 
 	////设置第二重纹理
 	void setSecondTex(std::string name){
-		auto image = new (std::nothrow) Image();
-		std::string fullpath = FileUtils::getInstance()->fullPathForFilename(name);
-		bool bRet = image->initWithImageFile(fullpath);
-
-		texture = new (std::nothrow) Texture2D();
-
-		if (texture && texture->initWithImage(image)) {
-			image->release();
-			tex = texture->getName();
-		}
-		//tex = Director::getInstance()->getTextureCache()->addImage(name)->getName();
-	}
+        Texture2D* next=name.empty()?nullptr:Director::getInstance()->getTextureCache()->addImage(name);
+        CC_SAFE_RETAIN(next);
+        CC_SAFE_RELEASE(texture);
+        texture=next;
+        tex=next?next->getName():0;
+    }
 
 	/////所有参数的map
 	std::map<std::string, float> floatArgMap;    ///float类型的参数的map

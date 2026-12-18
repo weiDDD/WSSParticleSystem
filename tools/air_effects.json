@@ -1,0 +1,122 @@
+{
+  "zzAir_01_Jet.par": {
+    "title": "蓝焰单喷口",
+    "note": "在一个发动机喷口挂一份，火焰沿负 Y 喷出。",
+    "group": "机动与锁定",
+    "tick": 30
+  },
+  "zzAir_02_Ribbon.par": {
+    "title": "极光翼尖流光",
+    "note": "挂在单个翼尖，移动时在身后留下渐隐彩带。",
+    "group": "机动与锁定",
+    "tick": 30
+  },
+  "zzAir_03_Blink.par": {
+    "title": "瞬闪光翼",
+    "note": "在闪避起点触发一次，不改变飞机位置。",
+    "group": "机动与锁定",
+    "tick": 6
+  },
+  "zzAir_04_Reticle.par": {
+    "title": "目标锁定框",
+    "note": "挂在目标中心，缩放半径即可适配不同体型。",
+    "group": "机动与锁定",
+    "tick": 30
+  },
+  "zzAir_05_Charge.par": {
+    "title": "聚能核心",
+    "note": "放在蓄力中心，松开按键时由外部停止。",
+    "group": "蓄力与弹体",
+    "tick": 30
+  },
+  "zzAir_06_Flash.par": {
+    "title": "脉冲炮口焰",
+    "note": "在一个枪口触发一次，沿正 Y 闪亮。",
+    "group": "蓄力与弹体",
+    "tick": 3
+  },
+  "zzAir_07_Needle.par": {
+    "title": "霜蓝穿甲弹",
+    "note": "挂在一颗子弹上，移动速度和方向由子弹控制。",
+    "group": "蓄力与弹体",
+    "tick": 15
+  },
+  "zzAir_08_Saw.par": {
+    "title": "玫红回旋刃",
+    "note": "挂在回旋弹中心，只控制刃片自转。",
+    "group": "蓄力与弹体",
+    "tick": 30
+  },
+  "zzAir_09_Lance.par": {
+    "title": "金色光束段",
+    "note": "下端对齐枪口。长轴为正 Y，可独立缩放长度和宽度。",
+    "group": "光束与追踪弹",
+    "tick": 30
+  },
+  "zzAir_10_Orb.par": {
+    "title": "虚空电浆弹",
+    "note": "放在慢速弹或能量球中心，不包含发射或爆炸。",
+    "group": "光束与追踪弹",
+    "tick": 30
+  },
+  "zzAir_11_Rocket.par": {
+    "title": "追踪弹弹体",
+    "note": "弹头朝正 Y，转向和制导由外部控制。",
+    "group": "光束与追踪弹",
+    "tick": 15
+  },
+  "zzAir_12_Trail.par": {
+    "title": "流星弹尾迹",
+    "note": "挂在弹尾，旧粒子保留在发射时的位置并继续飘动。",
+    "group": "光束与追踪弹",
+    "tick": 30
+  },
+  "zzAir_13_Spark.par": {
+    "title": "金属命中火花",
+    "note": "在碰撞点触发，正 Y 为火花喷出方向。",
+    "group": "命中与防护",
+    "tick": 6
+  },
+  "zzAir_14_Arc.par": {
+    "title": "离子命中电弧",
+    "note": "在受击点触发局部电弧。",
+    "group": "命中与防护",
+    "tick": 6
+  },
+  "zzAir_15_Bubble.par": {
+    "title": "常驻蜂巢护盾",
+    "note": "挂在受保护单位中心，碰撞判定由游戏处理。",
+    "group": "命中与防护",
+    "tick": 30
+  },
+  "zzAir_16_Deflect.par": {
+    "title": "护盾受击涟漪",
+    "note": "在实际接触点触发，可沿切线旋转波纹。",
+    "group": "命中与防护",
+    "tick": 6
+  },
+  "zzAir_17_Shatter.par": {
+    "title": "破盾六角碎片",
+    "note": "护盾耗尽时在单位中心触发，碎片从圆周散开。",
+    "group": "碎片与损伤",
+    "tick": 9
+  },
+  "zzAir_18_Smoke.par": {
+    "title": "损伤烟羽",
+    "note": "在受损部位挂一份，修复后停止发射。",
+    "group": "碎片与损伤",
+    "tick": 30
+  },
+  "zzAir_19_Kill.par": {
+    "title": "战机击毁",
+    "note": "完整单次爆炸。以击毁点为中心，包括火球、破片和余烬。",
+    "group": "完整特效",
+    "tick": 9
+  },
+  "zzAir_20_Nova.par": {
+    "title": "星芒清屏",
+    "note": "完整单次能量爆发。中心和大小由调用方决定，清弹逻辑由游戏处理。",
+    "group": "完整特效",
+    "tick": 30
+  }
+}
